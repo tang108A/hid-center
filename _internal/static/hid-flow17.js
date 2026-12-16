@@ -1,0 +1,416 @@
+(()=>{
+'use strict';
+const base=location.protocol+'//'+location.hostname+':8788/factory-v6/line/';
+const esc=x=>String(x??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
+const btn=(s,k,cl='',dis=false)=>'<button type="button" class="'+cl+'" data-wf="'+esc(k)+'" '+(dis?'disabled':'')+'>'+esc(s)+'</button>';
+const opt=(list,v)=>list.map(o=>{let [k,n]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(k)+'" '+(String(k)===String(v)?'selected':'')+'>'+esc(n)+'</option>'}).join('');
+const field=(label,k,v='',type='text',attr='')=>'<label>'+esc(label)+(type==='area'?'<textarea rows="3" name="'+k+'" '+attr+'>'+esc(v)+'</textarea>':'<input name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+attr+'>')+'</label>';
+const sel=(n,k,v,list)=>'<label>'+esc(n)+'<select name="'+k+'">'+opt(list,v)+'</select></label>';
+const tick=(n,k,v=false)=>'<label class="wcheck"><input name="'+k+'" type="checkbox" '+(v?'checked':'')+'>'+esc(n)+'</label>';
+const group=(...x)=>'<div class="wgroup">'+x.join('')+'</div>',note=s=>'<p class="wnote">'+esc(s)+'</p>',title=s=>'<h3>'+esc(s)+'</h3>';
+const glyph=(s)=>'<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="'+s+'"/></svg>';
+const symbols=['M5 21V3m0 1h13l-3 5 3 5H5','M5 3h10l4 4v14H5z M9 9h3m-3 4h6m-6 4h5','M3 6h18v12H3z M8 6v12m8-12v12M4 3h2m4 0h4m4 0h2','M4 4h16v16H4z M4 16l5-6 4 5 2-2 5 6M15 8h1','M12 2l8 4v6q0 6-8 10Q4 18 4 12V6z M8 12l3 3 5-6','M4 4h16v16H4z M10 8l6 4-6 4z','M3 11L21 3l-6 18-4-7z M11 14L21 3'];
+const ps={dy:'抖音',xhs:'小红书'},aux=['宠物动态','魔改搞笑','表情','动图','贴纸','转场','音效','背景音乐','配音'];
+const checks=['底图属于当前板块，画面能支撑故事','角色、动作、情绪和入点贴合','已核对水印、正脸、招牌、平台标识及授权缺口','字幕、错字、标点和口播节奏已校对','已检查敏感内容、违规画面及过度承诺','小红书标记已核对或此稿不适用'];
+async function api(k,v){
+ const r=await fetch(base+k,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
+ const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
+}
+let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,unsaved=false;
+const $=q=>host.querySelector(q), val=k=>dlg.querySelector('[name="'+k+'"]')?.value||'',yes=k=>!!dlg.querySelector('[name="'+k+'"]')?.checked;
+const action=async v=>api('apply',{id:t?.id,rev:t?.rev,...v});
+const play=(x,final=false)=>{const src=base+'preview/'+(final?t.id+'?final=true':x.id);return ['图片','动图'].includes(x.kind)?'<img src="'+src+'" alt="素材预览">':['视频','音频'].includes(x.kind)?'<video controls preload="metadata" crossorigin="use-credentials" playsinline src="'+src+'"></video>':note('保留原件，未作为可用画面')};
+function showMedia(final=false){
+ if(!t?.layers.length||final&&!t.result)return note('此环节还没有可预览的文件。');
+ const pic=t.platform==='xhs',media=play({id:t.layers[0].id,kind:pic?'图片':'视频'},final);
+ return '<div class="wmedia">'+(pic?'<div class="wpic">'+media+t.tags.map((v,i)=>'<span style="left:'+100*t.coords[i][0]+'%;top:'+100*t.coords[i][1]+'%">'+esc(v)+'</span>').join('')+'</div>':media)+'</div>'+note(pic?(t.example?'示例身份，仅供内部排版，禁止上机':'已关联人物资料，需逐图核对'):'预览'+(final?'成片':'原始底图'));
+}
+function switchView(on){
+ root.classList.toggle('wf-on',on);
+ if(!on&&dlg.open)dlg.close();
+ if(on)refresh(t?.id).catch(fault);window.dispatchEvent(new Event('resize'))
+}
+// Public chart numbers are independent of the editor indexes used by commit().
+const stepNo=[1,4,5,6,7,8,9];
+const num=n=>String(n).padStart(2,'0');
+const boardIcon='M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5';
+const networkIcon='M10 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 10l6-4m-6 8 6 4';
+const tuneIcon='M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z';
+const steps=[
+ ['开始任务','step:0',symbols[0]],['业务板块','branch:board',boardIcon],['发布平台','branch:platform',networkIcon],
+ ['文案生成','step:1','M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M18 2l4 4-11 11-5 1 1-5zM15 5l4 4'],
+ ['分镜时间线','step:2',symbols[2]],['素材匹配','step:3','M3 4h16v13H3z M3 15l5-6 4 5 2-2 5 5M14 8h1M7 21h15V9'],
+ ['逐项质检','step:4',symbols[4]],['剪辑渲染','step:5','M3 7h18v14H3zM3 7l-1-3 17-3 1 3zM10 11l5 3-5 3z'],
+ ['执行方式','step:6',tuneIcon],['发布回传','feedback',symbols[6]]
+];
+const modes={dry:'试运行',prep:'仅准备',private:'私密提交'};
+const stageIndex={'退回文案':1,'退回素材':3,'退回渲染':4,'转人工':4,'待匹配':3,'缺底图':3,'待质检':4,'内部待审':4,'待渲染':5,'渲染异常':5,'待验片':5,'待交接':6,'待确认稿':6,'已作废':0,'已暂停':0};
+function stage(){return stageIndex[t?.state]??0}
+let railOpen=false;
+const brief={inventory:'素材仓',warehouse:'管理',people:'人物',records:'历史',stories:'旧稿',help:'说明'};
+const iconButton=(path,label,op,cl='',tail='')=>'<button type="button" class="'+cl+'" data-wf="'+op+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+glyph(path)+'<span>'+esc(label)+'</span>'+(brief[op]?'<small aria-hidden="true">'+brief[op]+'</small>':'')+tail+'</button>';
+const fold='M4 4h16v16H4zM14 4v16M8 9l3 3-3 3';
+const folderIcon='M3 4h7l2 2h9v14H3z M3 10h18';
+const personIcon='M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2q0-6 8-6t8 6v2';
+const clockIcon='M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v6l4 2';
+const queueIcon='M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5';
+function rail(){
+ const total=state.scan?.total??state.counts.reduce((a,b)=>a+b.n,0);
+ return '<aside class="wrail" aria-label="辅助工具">'+
+ '<button type="button" class="wfold" aria-expanded="'+railOpen+'" data-wf="toggle" title="'+(railOpen?'收起工具栏':'展开工具栏')+'">'+glyph(fold)+'<span>'+(railOpen?'收起工具栏':'工具')+'</span></button>'+
+ iconButton(folderIcon,'D 盘素材仓','inventory','wstock','<b>'+esc(total.toLocaleString())+'</b>')+
+ iconButton(symbols[3],'管理素材','warehouse')+iconButton(personIcon,'人物档案','people')+
+ iconButton(clockIcon,'历史发布','records')+iconButton(symbols[1],'旧稿样品库','stories')+
+ iconButton('M12 17v-6M12 7v.2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0','使用说明','help')+'</aside>'
+}
+function draw(){
+ const no=t?.state==='待确认稿'?10:stepNo[stage()],status=t?.state||'待创建';
+ const receipt=t?.receipts?.[0];
+ const receiptStatus=receipt&&({unknown:'结果不明',review:'待核对',failed:'执行失败',verified:'已核验',simulated:'试运行',prepared:'仅准备',cancelled:'已取消',skipped:'已跳过',queued:'排队中',submitted:'等回执'})[receipt.state];
+ const hold=!!t&&(['unknown','failed','review','cancelled','skipped'].includes(receipt?.state)||['缺底图','渲染异常','转人工','已暂停','已作废'].includes(status)||status.startsWith('退回')||!(status in stageIndex));
+ const locked=!t||['已暂停','已作废'].includes(status)||!!t.package;
+ const hints={'内部待审':'请核对样片和素材授权','待匹配':'文案和分镜已保存，请选择底图','待质检':'请逐项核对画面与文案','待渲染':'质检已通过，可以渲染成片','待验片':'请检查画面与声音','待交接':'请先试运行，再交接待确认稿','待确认稿':'已交接，发布结果以回执为准','退回渲染':'渲染已退回，请先重新质检','已暂停':'恢复后可继续处理','已作废':'可另存文案或新建任务'};
+ const hint=(t?.receipts?.[0]&&receiptLabel(t.receipts[0]))||(status==='退回渲染'?hints[status]:t?.reason||hints[status])||(t?'点击节点查看详情':'选择板块和平台，开始第一条内容');
+ const node=([name,key,path],i)=>{
+  const n=i+1,cls=n===no?(hold?'stop':'here'):n<no?'done':'later';
+  const tag=n===no?(hold?status:'当前步骤'):n<no?'已走过':'待处理';
+  return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
+ };
+ const chip=(k,name,amount,action)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(name+' · 共 '+amount+' 个选项，点击展开')+'"><span>'+esc(name)+'</span><i>'+amount+' 选 1</i>'+glyph('M6 9l6 6 6-6')+'</button>';
+ const feature=(name,role)=>{
+  const picked=t?.layers?.find(x=>x.role===role),label=role==='配音'?'情绪配音':role==='背景音乐'?'热门BGM':role;
+  return '<button type="button" class="wproduceitem" data-wf="asset:'+role+'" title="'+esc(picked?picked.name:'点击选择或更换'+label)+'"><span>'+esc(label)+'</span><i>'+(picked?'已选':'可选')+'</i></button>'
+ };
+ const missing=status==='缺底图'||status==='渲染异常';
+ board.className=railOpen?'expanded':'';
+ board.innerHTML=
+ '<header class="wbar">'+iconButton('M5 12h14M12 5v14','新任务','new','wnew')+iconButton(queueIcon,'任务队列','queue','','<i>'+state.tasks.length+'</i>')+
+ '<div class="wbrand"><b>霖哥内容工厂</b><span>1–10 裂变闭环图</span></div>'+
+ iconButton('M20 11v10H4V4h11M8 11l4 4L22 4','内容复核','wb')+btn('原发布台 ↗','old')+iconButton('M21 5v6h-6M21 11a9 9 0 1 0-.8 5','刷新','refresh','wrefresh')+'</header>'+
+ '<div class="wcurrent"><span class="wtag">当前任务</span><button type="button" data-wf="'+(t?'step:0':'new')+'" title="'+esc(t?.copy.title||'新任务')+'">'+esc(t?.copy.title||'从新任务开始')+'</button>'+
+ (t?'<small>本批 '+t.number+' / '+t.total+'</small>':'')+'<em class="'+(hold?'danger':'')+'">'+esc(receiptStatus||status)+'</em><p title="'+esc(hint)+'">'+esc(hint)+'</p>'+
+ btn(t?'进入 '+num(no)+' '+steps[no-1][0]+' →':'创建任务 →',t?steps[no-1][1]:'new','accent')+'</div>'+
+ '<div class="wstage"><div class="wviewport"><div class="wflow" aria-label="十步内容流水线">'+
+ '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>发布与回传</span></div>'+
+ '<div class="wmain">'+steps.map(node).join('')+'</div>'+
+ '<div class="woptions">'+chip('wboardpick',t?.board||'选板块',state.boards.length,'branch:board')+chip('wplatpick',ps[t?.platform]||'选平台',Object.keys(ps).length,'branch:platform')+'</div>'+
+ '<div class="wproduce"><button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>07 文案梗</span><i>'+esc(t?.copy?.meme||'先生成')+'</i></button>'+feature('宠物动态','宠物动态')+feature('魔改搞笑','魔改搞笑')+feature('情绪配音','配音')+feature('热门BGM','背景音乐')+'</div>'+
+ '<div class="wmodes">'+Object.entries(modes).map(([k,name])=>btn(name,'intent:'+k,t?.mode===k?'chosen':'')).join('')+'</div>'+
+ '<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>'+
+ '<button type="button" data-wf="reject" class="wloop" '+(locked?'disabled':'')+'>退回文案、素材或渲染</button>'+
+ (missing?'<button type="button" class="wmissing" data-wf="'+steps[no-1][1]+'">'+esc(status)+'</button>':'')+
+ '<svg id="wwires" aria-hidden="true"></svg></div></div>'+rail()+'</div>'+
+ '<footer class="wfoot"><span>已走过</span><span>当前</span><span>受阻</span><span>待处理</span><span>退回路径</span><b>本地制作</b><small>交接后需人工确认</small></footer>';
+ fit()
+}
+function fit(){
+ if(!board?.isConnected||!board.clientWidth)return;
+ const top=board.getBoundingClientRect().top+scrollY;
+ board.style.height=Math.max(392,innerHeight-top-12)+'px';
+ const svg=$('#wwires');if(!svg)return;
+ const r=svg.getBoundingClientRect(),nodes=[null,...board.querySelectorAll('.wnode')];
+ if(!r.width||nodes.length!==11)return;
+ const pos=(el,sx=.5,sy=.5)=>{
+  const a=el.getBoundingClientRect();return [a.x-r.x+a.width*sx,a.y-r.y+a.height*sy]
+ };
+ const center=n=>pos(nodes[n])[0],y=pos(nodes[1])[1];
+ const put=(el,x,yy)=>{el.style.left=x+'px';el.style.top=yy+'px'};
+ const upper=y-Math.min(r.height*.248,235),lower=y+Math.min(r.height*.244,202);
+ const group=$('.woptions'),produce=$('.wproduce'),intents=$('.wmodes'),qc=$('.wqc'),loop=$('.wloop'),miss=$('.wmissing');
+ put(group,(center(2)+center(3))*.5,upper);
+ put(produce,(center(4)+center(6))*.5,upper);
+ put(intents,Math.min(center(9),center(10)-intents.offsetWidth/2-14),upper);
+ put(qc,center(7),lower);
+ put(loop,(center(4)+center(6))*.5,Math.min(r.height-24,lower+Math.min(r.height*.165,105)));
+ if(miss)put(miss,Math.min(center(+$('.wnode.stop').dataset.n),pos(intents,0)[0]-16-miss.offsetWidth/2),upper);
+ let html='';
+ function wire(points,c,arrow=true){
+  const path=(d,k)=>{html+='<path class="'+k+'" d="'+d+'"/>'};
+  const near=(a,b,amount)=>a.map((v,i)=>v+Math.sign(b[i]-v)*amount);
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let d='M'+points[0];
+  for(let j=1;j<points.length-1;j++){
+   const a=points[j-1],b=points[j],z=points[j+1],rad=Math.min(13,dist(a,b)*.47,dist(z,b)*.47);
+   d+=' L'+near(b,a,rad)+' Q'+b+' '+near(b,z,rad)
+  }
+  const b=points.at(-1),a=points.at(-2);
+  d+=' L'+b;path(d,c);
+  if(c==='on')path(d,'pulse');
+  if(arrow){
+   const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]),[x,z]=near(b,a,6);
+   path('M'+[x+dy*3.5,z-dx*3.5]+' L'+b+' L'+[x-dy*3.5,z+dx*3.5],c+' tip')
+  }
+ }
+ const current=+$('.wnode[aria-current]').dataset.n;
+ for(let n=1;n<10;n++){
+  const [x]=pos(nodes[n],1),[u]=pos(nodes[n+1],0);
+  wire([[x,y],[u-3,y]],n<current?'on':'next')
+ }
+ function detour(a,b,el,c){
+  const [x,start]=pos(nodes[a],.5,0),[end,finish]=pos(nodes[b],.5,0);
+  const [l,h]=pos(el,0),[u]=pos(el,1);
+  wire([[x,start],[x,h],[l-3,h]],c);
+  wire([[u,h],[end,h],[end,finish-4]],c)
+ }
+ detour(1,4,group,'fork');
+ detour(4,6,produce,'fork');
+ // The execution options are mutually exclusive and converge at 10.
+ const [ix,iy]=pos(nodes[9],.5,0),[ox,oy]=pos(nodes[10],.5,0);
+ const joinY=pos(intents,.5,0)[1]-Math.min(20,r.height*.041),bottom=pos(intents,.5,1)[1];
+ for(const el of intents.children){
+  const [u,v]=pos(el,.5,1),middle=(iy+bottom)/2;
+  wire([[ix,iy],[ix,middle],[u,middle],[u,v+3]],'via');
+  wire([pos(el,.5,0),[u,joinY],[ox,joinY],[ox,oy-4]],'via')
+ }
+ const [f,g]=group.children;wire([pos(f,1),[pos(g,0)[0]-3,pos(f,1)[1]]],'fork');
+ for(const [n,el] of [[2,f],[3,g]]){
+  const [,h]=pos(el,.5,1),[u,v]=pos(nodes[n],.5,0);
+  wire([[u,h],[u,v]],'fork',false)
+ }
+ const [x,h]=pos(nodes[7],.5,1),[back,human,pass]=qc.children;
+ for(const [el,c] of [[back,'warn'],[human,'human'],[pass,'pass']]){
+  const [u,v]=pos(el,.5,0);
+  const mid=(h+v)*.5;
+  wire([[x,h],[x,mid],[u,mid],[u,v-3]],c)
+ }
+ const [pa,pb]=pos(pass,1),[u,v]=pos(nodes[8],.62,1);
+ wire([[pa,pb],[u,pb],[u,v+3]],'pass');
+ const [bx,by]=pos(back,.5,1),[lx,ly]=pos(loop,0),[ex]=pos(loop,1);
+ const [xx,yy]=pos(nodes[4],.5,1),[px,bot]=pos(nodes[8],.86,1);
+ wire([[bx,by],[bx,ly],[ex+2,ly]],'warn',false);
+ wire([[lx,ly],[xx,ly],[xx,yy+3]],'warn');
+ const [mx,my]=pos(nodes[6],.22,1);
+ wire([[mx,ly],[mx,my+3]],'warn');
+ wire([[bx,ly],[px,ly],[px,bot+3]],'warn');
+ if(miss){const [u,v]=pos(miss,.5,1),[cx,cy]=pos(nodes[current],.5,0);wire([[u,v],[u,(v+cy)/2],[cx,(v+cy)/2],[cx,cy]],'human',false)}
+ svg.innerHTML=html
+}
+function branch(k){
+ const selected=k==='board',entries=selected?state.boards.map(v=>[v,v]):Object.entries(ps);
+ const list=entries.map(([id,name],i)=>{
+  const boardName=selected?id:t?.board||state.boards[0],plat=selected?t?.platform||'dy':id;
+  const active=t&&id===(selected?t.board:t.platform);
+  const n=state.counts.filter(x=>x.scope===boardName+'/'+ps[plat]&&x.role==='底图').reduce((a,b)=>a+b.n,0);
+  return '<button type="button" class="wrow wchoice '+(active?'chosen':'')+'" data-wf="choose:'+k+':'+i+'"><b>'+esc(name)+'</b><small>'+esc(selected?ps[plat]:boardName)+' · '+(n?n+' 个底图':'缺底图，可先备文案')+'</small><em>'+(active?'当前组合':'按此新建')+' →</em></button>'
+ });
+ modal(selected?'02　业务板块':'03　发布平台',note('选择后预填新任务，可再调整板块、平台和数量。已有任务保留原设置。')+list.join(''),btn('查看当前任务','step:0','',!t)+btn('新任务','new','accent'))
+}
+function utilities(k){
+ if(k==='inventory'){
+  const roles=new Map();
+  for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
+  return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('管理素材','warehouse','accent'))
+ }
+ if(k==='help')return modal('十步流水线',title('01–03　建立任务')+note('点板块和平台可切换组合，数字代表可选分支数。确认数量后生成文案与分镜。点任务标题查看批次、暂停或另存。')+title('04–06　制作内容')+note('逐个打开文案、分镜与素材。修改文案会清空本版选材与质检。缺少底图时请到素材仓核实板块目录。')+title('07–08　质检与渲染')+note('打回时选文案、素材或渲染并写明原因。退回渲染后先重新质检。转人工会保留原因。通过质检、渲染和验片后才可交接。')+title('09–10　执行与回传')+note('试运行、仅准备、私密提交为三种意向。先本机试运行，再交接待确认稿，手机操作在原发布台另行确认。回执只显示本稿关联记录。')+note('亮线表示已经走过的阶段，虚线指示可退回的环节。回执缺失或试运行均不代表发布成功。'),btn('知道了','close','accent'))
+}
+const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
+function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
+function passInfo(){
+ if(!t)return start();
+ const n=t.package?10:stepNo[stage()],next=steps[n-1];
+ const body=[[7,'内容质检','核对画面、文案、授权及标记'],[8,'渲染与验片','输出成品后填写验片意见'],[9,'试运行与交接','选择执行意向并人工确认']].map(([i,name,info])=>'<article class="wshot"><b>'+num(i)+'　'+name+'　·　'+(n>i?'已完成':n===i?esc(t.state):'待处理')+'</b>'+note(info)+'</article>').join('');
+ modal('通过交接',note('当前进度　'+t.state+'。请按顺序完成检查，交接只会生成待确认稿。')+body,btn('进入 '+num(n)+' '+next[0],next[1],'accent'))
+}
+function feedback(){
+ if(!t)return start();
+ const receipts=t.receipts||[];
+ modal('10　发布回传',title(t.copy.title)+note(t.package?'已交接待确认稿，发布结果请核对下方回执。':'尚未交接待确认稿。完成质检、渲染和验片后，在第 09 步选择执行方式。')+
+ title('本稿回执 · '+receipts.length)+(receipts.map(x=>'<article class="wshot"><b>'+esc(receiptLabel(x))+'　'+esc(({dry_run:'试运行',live:'实机',...modes})[x.mode]||x.mode)+'</b>'+note(x.run_at+'　'+x.device_id+' 号机　'+x.run_id)+'</article>').join('')||note('尚无手机回执'))+
+ title('任务记录')+t.log.map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),
+ btn('刷新回执','receipt')+(t.package?btn('查看待确认稿','package','accent'):btn('查看执行方式','step:6','accent')))
+}
+function fault(err){
+ let text=err.message||String(err);
+ if(dlg.open){$('.werror').textContent=text;return}
+ if(!state){board.innerHTML=note(text)+btn('重试','refresh')+btn('原十步发布','old');return}
+ modal('操作未完成',note(text),btn('刷新','refresh'))
+}
+async function refresh(id){
+ state=await api('desk');
+ let remembered;
+ try{remembered=sessionStorage.getItem('hid.flow.last')}catch{}
+ id=[id,remembered].find(key=>state.tasks.some(v=>v.id===key))||state.tasks.find(v=>!['已作废','已暂停'].includes(v.status))?.id||state.tasks[0]?.id;
+ t=id?await api('task/'+id):null;
+ if(t)try{sessionStorage.setItem('hid.flow.last',t.id)}catch{}
+ draw()
+}
+function modal(h,body,foot='',wide=false){
+ unsaved=false;
+ dlg.className=wide?'big':'';
+ dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+t.board+'　'+t.state:'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
+ if(!dlg.open)dlg.showModal();dlg.querySelector('main').scrollTop=0
+}
+function start(plat='',name=''){
+ token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
+ modal('开始任务',title('确定业务板块和数量')+group(sel('板块','board',name||t?.board||'BGO',state.boards),sel('平台','platform',plat||t?.platform||'dy',Object.entries(ps)),field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder"></p>'+note('先生成标题、正文和分镜。每批最多 100 条，不自动渲染或发布。板块间不借底图。')+'<details><summary>使用自备文案或其他板块</summary>'+field('每行一条　标题 | 铺垫 | 反应 | 情绪 | 动作','custom','','area','placeholder="候场小记|舞台灯亮了|我也跟着跳了|欢快|跳舞"')+'</details>',btn('生成文案与分镜','create','accent'));path()
+}
+function path(){
+ const scope=val('board')+'/'+ps[val('platform')],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
+ $('#wfolder').textContent='锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
+}
+function queue(){
+ modal('任务队列　'+state.tasks.length,group(field('搜索标题、板块或批次','term','','search'),sel('进度','status','',[['','全部'],...new Set(state.tasks.map(x=>x.status))]))+'<div id="wqueue"></div>',btn('新任务','new','accent'));queueList()
+}
+function queueList(){
+ const list=state.tasks.filter(x=>(!val('status')||val('status')===x.status)&&[x.board,x.title,ps[x.platform],x.batch,x.id].join('').includes(val('term')));
+ $('#wqueue').innerHTML=list.map(x=>'<button class="wrow" data-wf="load:'+x.id+'"><small>'+esc(x.board)+' / '+ps[x.platform]+'　'+x.n+'/'+x.qty+'</small><b>'+esc(x.title)+'</b><em>'+esc(x.status)+'</em></button>').join('')||note('没有符合条件的稿件')
+}
+function history(){
+ modal('WorkBuddy 内容复核',title('4 条 W2 已退回')+Object.entries(state.wb.reviews).map(([id,x])=>'<details><summary>'+esc(x.name)+'　'+x.score+' 分　'+esc(x.verdict)+'</summary>'+note(x.reason)+note(x.audio)+note(x.advice)+btn('查看修订稿','load:'+state.tasks.find(y=>y.batch==='workbuddy-'+x.name.slice(0,-3))?.id)+'</details>').join('')+title('24 条故事　10 保留　14 重写')+state.wb.stories.map(x=>'<details><summary>'+esc(x.id+'　'+x.vote+'　'+x.captions[0].replace('\n',' / '))+'</summary>'+note(x.reason)+note(x.edit)+x.captions.map((s,i)=>btn('用第 '+(i+1)+' 句新建','wbcopy:'+x.id+':'+i)+note(s)).join('')+'</details>').join(''),btn('回到队列','queue'))
+}
+function tracks(){return t.layers.slice(1).map(z=>'<details><summary>'+esc(z.role+'　'+z.name)+'</summary>'+note(z.at+' 秒出场，源文件 '+z.start+' 秒起，持续 '+z.seconds+' 秒 · '+z.tags)+'<div class="wmedia">'+play({id:z.id,kind:/\.(gif|jpe?g|png|webp)$/i.test(z.path)?'图片':'视频'})+'</div></details>').join('')}
+function layerform(z,j){
+ return '<details class="wlayer" data-id="'+esc(z.id)+'" open><summary>'+esc(z.role+'　'+z.name+'　'+z.rights)+'</summary>'+note(z.id+'　'+z.path)+
+ group(...(j?[field('出场秒','at',z.at,'number','step=".01"'),field('时长秒','seconds',z.seconds,'number','step=".01"')]:[]),field('源起点秒','start',z.start,'number','step=".01"'),field('音量 %','volume',z.volume,'number','min="0" max="100" '+(!z.audio?'disabled':'')))+
+ (j?group(field('宽度','width',z.width,'number'),sel('位置','side',z.side,['左','右','中央']),field('角色','label',z.label,'text','maxlength="8"'))+group(tick('绿幕','green',z.green),btn('移除图层','remove:'+j)):'')+'</details>'
+}
+function tags(){
+ const tools=btn('关联已核实人物','profile')+field('第二标记兴趣，留空不添加','hobby',t.tags[1]?.split(' ')[1]||'')+(!t.example?tick('已确认兴趣及使用范围','hobby_ok'):'');
+ return title('小红书图上标记')+note(t.tags.join('　'))+tools+sel('点图移动','pin',0,[[0,'身高与艺名'],[1,'兴趣或爱好']])+t.coords.map(([x,y],i)=>group(field('横向 %','x'+i,Math.round(x*100),'number'),field('纵向 %','y'+i,Math.round(y*100),'number'))).join('')+group(btn('随机示例 / 重读已核实资料','shuffle'),btn('保存标记','tag'))+note('真实标记从故事工坊关联的已核实人物读取。未关联时只预览示例。当前手机支持一个标记。')
+}
+
+function step(k){
+ if(!t)return start();
+ const c=t.copy,pic=t.platform==='xhs',blocked=['已作废','已暂停'].includes(t.state),locked=blocked||!!t.package;
+ if(blocked)k=0;
+ const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);
+ const why=field('核对意见或问题原因','reason','','area','maxlength="200"');
+ if(k===0)return view(title(c.title)+note(t.folder)+note('批次 '+t.batch+'　任务 '+t.id)+note('状态 '+t.state+'　'+t.reason)+note('本机草稿　'+state.out+'\\草稿\\'+t.id+'.json')+why+group(btn('转人工','manual','',locked),btn('作废任务','cancel','',t.state==='已作废'||!!t.package),btn('另存文案','clone')),btn('查看队列','queue')+btn(t.state==='已暂停'?'恢复':'暂停',t.state==='已暂停'?'resume':'pause','',!!t.package||t.state==='已作废')+btn('新任务','new','accent'));
+ if(k===1)return view(field('标题','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段','p0',c.parts[0]),field('第二段','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情景反差'),sel('反应分支','reaction_type',c.reaction_type||'宠物动态',['宠物动态','魔改搞笑']))+group(field('情绪','mood',c.mood),field('动作','action',c.action),field('口播节奏','pace',c.pace))+note('07文案来源：'+(c.source||state.copy_dir)+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'改动文案会更新分镜并清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
+ if(k===2)return view(title(c.title)+note('梗：'+c.meme+'　反应：'+c.reaction_type+'　口播：'+c.pace)+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
+ if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'梗类型驱动宠物动态或魔改搞笑，再配置情绪配音和热门BGM；所有分支均可自由更换或移除。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材，若缺底图请进入固定七目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
+ if(k===4)return view('<div class="wsplit"><section>'+showMedia(!!t.result)+title(c.title)+note(c.parts.join('　'))+note(c.body)+note(t.layers.map(x=>x.role+' '+x.tags+'　'+x.rights).join('\n'))+tracks()+'</section><section>'+title('人工逐项核对')+checks.map((x,i)=>tick(x,'check'+i)).join('')+field('复核人','user')+why+note('通过后可制作内部成片。未取得授权或使用示例资料的稿件无法交接。')+'</section></div>',btn('打回修改','reject','',locked)+btn('转人工','manual','',locked)+btn('确认内部质检','qc','accent',locked||!t.layers.length),true);
+ if(k===5)return view('<div class="wsplit"><section>'+showMedia(true)+'</section><section>'+title(c.title)+note(t.reason||t.state)+note(t.result?.path||'完成质检后，按最终时间线渲染到 D 盘。')+(t.result&&!pic?note(t.result.meta.duration+' 秒　'+t.result.meta.tracks+' 路混音　'+(t.result.meta.mean_db??'—')+' dB'):'')+note(t.accept&&['待交接','待确认稿'].includes(t.state)?'已验片，意见　'+t.accept:pic?'请核对成图和标记位置。':'验片时先检查静音画面，再打开声音试听至片尾。')+why+'</section></div>',btn('退回','reject','',locked)+btn('复核素材','step:4')+btn(t.state==='渲染异常'?'重试渲染':'渲染成片','render','accent',!['待渲染','渲染异常'].includes(t.state))+btn('验片通过','accept','accent',t.state!=='待验片'),true);
+ const ok=t.state==='待交接';
+ view('<div class="wsplit"><section>'+showMedia(true)+note(t.result?.path||'尚未输出成片')+'</section><section>'+title(t.state)+group(sel('目标设备','device',t.device||0,[[0,'未选择'],...state.devices.map(n=>[n,n+' 号机'])]),sel('执行意向','mode',t.mode||'dry',[['dry','试运行'],['prep','仅准备'],['private','正式提交（仅自己可见）']]))+note('此处仅交接到待确认稿。手机提交在原十步发布中单独核对，保留全局暂停、设备与账号校验。视频和双标记尚未开放真机。')+tick('已复核成品、范围、授权，交接待确认稿','confirm')+note(t.dry?'本机试运行通过　'+t.dry:'还未完成本机试运行')+'</section></div>',btn('查看回传','feedback')+btn('本机试运行','dry','',!ok)+(t.package?btn('查看待确认稿','package','accent'):btn('交接待确认稿','handoff','accent',!ok||!t.dry)),true)
+}
+const ops={time:'调整分镜',copy:'修改文案',match:'匹配素材',layers:'编辑图层',qc:'完成质检',render:'渲染',reject:'打回',manual:'转人工',accept:'验片',dry:'本机试运行',handoff:'转入待确认稿',tag:'调整标记',pause:'暂停',resume:'恢复',cancel:'作废'};
+async function warehouse(role='',picking=''){
+ pick=picking;filter=role;page=0;
+ modal(pick?'选择'+(pick==='base'?'本板块底图':'辅助素材'):'D 盘素材仓',group(sel('分类','role',role,pick==='base'?['底图']:pick?aux:[['','全部'],...new Set(state.counts.map(x=>x.role))]),field('文件名、路径、标签或指纹','q','','search'),btn('查找','find'),btn('上一页','prev'),btn('下一页','next'))+'<div class="wsplit"><section id="wresults"></section><section id="winspect"></section></div>',pick?btn('回到图层','step:3'):btn('重新扫描','scan'),true);
+ await search()
+}
+async function search(){
+ filter=val('role');results=await api('list?'+new URLSearchParams({role:filter,page,q:val('q'),scope:pick==='base'?t.board+'/'+ps[t.platform]:''}));
+ selected=null;
+ $('#wresults').innerHTML=note(results.total+' 个文件　第 '+(page+1)+' 页')+results.items.map((x,i)=>'<button class="wfile" data-wf="inspect:'+i+'"><b>'+esc(x.name)+'</b><small>'+esc([x.role,x.scope,x.tags.slice(0,28),x.rights].filter(Boolean).join(' / '))+'</small></button>').join('');
+ $('#winspect').innerHTML=note('点选文件查看原始路径与标注。压缩包只登记，不执行其中的文件。');
+ if(results.items.length)inspect(0)
+}
+function inspect(i){
+ const z=selected=results.items[i];
+ $('#winspect').innerHTML='<section class="wmedia">'+play(z)+'</section>'+note(z.name+'　'+z.kind+'　'+z.duration+' 秒　'+(z.audio?'有声':'无音轨'))+note(z.id+'　'+z.path)+note(z.review||'')+
+ (pick?btn('选入当前稿','use','accent'):field('标签，注明动作和情绪','tags',z.tags)+group(sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),field('允许用途，注明平台','usage',z.usage))+field('内部依据索引','proof',z.proof)+tick('已人工核对本次标注或底图归属','confirm')+btn('保存标注','mark')+(z.role==='待分配'?group(sel('分配板块','board',t?.board,state.boards),sel('平台','platform',z.kind==='图片'?'xhs':'dy',Object.entries(ps)),btn('建立底图引用','assign')):z.ref?btn('撤回底图引用','unassign'):''))
+}
+const nums=('at seconds start volume width').split(' ');
+function layers(){
+ return [...dlg.querySelectorAll('.wlayer')].map((n,i)=>{
+ const obj={...t.layers[i]};for(const q of n.querySelectorAll('input,select'))obj[q.name]=q.type==='checkbox'?q.checked:nums.includes(q.name)?Number(q.value):q.value;
+ return obj})
+}
+const values=()=>Object.fromEntries([...dlg.querySelectorAll('input,select,textarea')].map(x=>[x.name,x.type==='checkbox'?x.checked:x.value]));
+async function commit(v,next){
+ const r=await action(v);await refresh(r.id);unsaved=false;
+ if(v.op==='handoff')feedback();else if(next===-1)dlg.close();else step(next??stage())
+}
+async function run(k,v,w){
+ if(k==='close'){dlg.close();return}
+ if(k==='refresh'){dlg.close();return refresh(t?.id)}
+ if(k==='old'||k==='package'){switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
+ if(k==='stories')return old('flowSamples');
+ if(k==='new')return start(v,w);
+ if(k==='toggle'){
+  railOpen=!railOpen;board.classList.toggle('expanded',railOpen);
+  $('.wrail').outerHTML=rail();fit();$('.wfold').focus({preventScroll:true});return
+ }
+ if(k==='branch')return branch(v);
+ if(k==='asset'){if(!t)return start();return warehouse(v,'aux')}
+ if(k==='choose')return v==='board'?start('',state.boards[+w]):start(Object.keys(ps)[+w]);
+ if(k==='records')return old('tool:records:all');
+ if(k==='people')return old('people');
+ if(k==='intent'){
+  step(6);const input=dlg.querySelector('[name="mode"]');
+  if(input&&!t?.package){input.value=v;input.focus()}return
+ }
+ if(k==='pass')return passInfo();
+ if(k==='feedback'){if(t?.package)await refresh(t.id);return feedback()}
+ if(k==='inventory'||k==='help')return utilities(k);
+ if(k==='profile'){
+ const x=t.layers[0],info=await api('profiles/'+x.id);
+ modal('关联本图已核实人物',note('先在故事工坊的「人物资料」核对艺名、身高、城市和授权，允许用途需注明小红书。保存后会重置本稿样片和质检。')+sel('人物代号','person',info.current,[['','解除关联，回到内部示例'],...info.options])+'<input type="hidden" name="previous" value="'+esc(info.current)+'">'+tick('已核实本次绑定或解除的对象','confirm'),btn('返回','step:3')+btn('确认变更','bind','accent'));return
+ }
+ if(k==='bind'){
+ const layer=t.layers[0];await action({...values(),op:'bind',id:layer.id,sha:layer.sha});
+ return commit({op:'tag',shuffle:true},3)
+ }
+ if(k==='create')return commit({...values(),op:k,token},1);
+ if(k==='step')return step(+v);
+ if(k==='queue')return queue();
+ if(k==='wb')return history();
+ if(k==='wbcopy'){
+  const x=state.wb.stories.find(x=>x.id===v),parts=x.captions[Number(w)].split('\n');
+  start('dy',x.line==='BGO'?'BGO':'商务KTV');dlg.querySelector('details').open=true;dlg.querySelector('textarea').value=[x.topic,...parts,'待核对','待核对'].join('|');return
+ }
+ if(k==='load'){await refresh(v);dlg.close();return}
+ if(k==='warehouse')return warehouse(v||'');
+ if(k==='add'||k==='basepick')return warehouse(k==='add'?'表情':'底图',k==='add'?'aux':'base');
+ if(k==='inspect')return inspect(+v);
+ if(['mark','assign','unassign'].includes(k)){
+  const saved=await action({...values(),id:selected.id,sha:selected.sha,labelRev:selected.labelRev||0,op:k});
+  await refresh(t?.id);await search();$('.werror').textContent='已保存　'+saved.name;return
+ }
+ if(k==='scan'){
+  await api('scan',{});$('.werror').textContent='扫描中，原文件保持原位。';
+  clearInterval(poll);poll=setInterval(async()=>{try{await refresh(t?.id);const x=state.progress;if(dlg.open)$('.werror').textContent=x.error||(!x.running?'扫描完成，重新查找即可查看。':x.done+' / '+x.total);if(!x.running)clearInterval(poll)}catch(e){clearInterval(poll);fault(e)}},2300);return
+ }
+ if(['find','prev','next'].includes(k)){page=k==='find'?0:Math.min(Math.max(0,Math.ceil(results.total/25)-1),Math.max(0,page+(k==='prev'?-1:1)));return search()}
+ if(k==='use'){
+  const x=selected,first=pick==='base',at=first?0:t.split;
+  const layer={id:x.id,at,seconds:first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000,start:0,width:first?540:195,side:first?'中央':'右',volume:x.audio?first?0:x.role==='背景音乐'?16:x.role==='配音'?72:22:0};
+  return commit({op:'layers',layers:first?[layer,...t.layers.slice(1)]:[...t.layers,layer]},3)
+ }
+ if(k==='remove')return commit({op:'layers',layers:layers().filter((x,i)=>i!==+v)},3);
+ if(k==='layers')return commit({op:k,layers:layers()},3);
+ if(k==='receipt'){await refresh(t.id);return feedback()}
+ if(['reject','manual'].includes(k)){
+  if(!t)return start();modal(k==='manual'?'异常转人工':'退回指定环节',sel('对应环节','node','素材',['文案','素材','渲染'])+field('具体问题','reason','','area')+note('保留现有成品记录，重新处理后需复审。退回渲染后，先在第 07 步重新质检。'),btn('确认记录','do:'+k,'accent'));return
+ }
+ if(k==='do')return commit({...values(),op:v},-1);
+ if(k==='qc')return commit({...values(),op:k,checks:checks.map((_,i)=>i).filter(i=>yes('check'+i))},5);
+ if(k==='shuffle'||k==='tag')return commit({...values(),op:'tag',shuffle:k==='shuffle',coords:[0,1].map(i=>[+val('x'+i)/100,+val('y'+i)/100])},3);
+ if(ops[k]||k==='clone')return commit({...values(),op:k},({copy:2,time:3,match:3,render:5,accept:6,dry:6,handoff:6,clone:1})[k]??-1)
+}
+async function hit(op){
+ if(!op||lock)return;
+ const cmd=op.split(':')[0];
+ if(unsaved&&['feedback','step','prev','next','find','inspect','close','warehouse','add','basepick','match','reject','manual','new','queue','shuffle'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
+ lock=true;const err=$('.werror');if(err)err.textContent='处理中…';host.setAttribute('aria-busy','true');
+ try{await run(...op.split(':'));if(err?.isConnected&&err.textContent==='处理中…')err.textContent=''}
+ catch(e){fault(e)}finally{lock=false;host.removeAttribute('aria-busy')}
+}
+window.HIDFlow={
+ attach(el,dispatch){
+ root=el;old=dispatch;
+ host=document.createElement('div');host.id='w17';host.innerHTML='<section id="wboard"></section><dialog id="wmodal"></dialog>';root.prepend(host);
+ dlg=$('#wmodal');board=$('#wboard');
+ root.querySelector('.lf-top').insertAdjacentHTML('afterbegin',btn('← 新流水线','home','primary'));
+ root.querySelector('[data-wf="home"]').onclick=()=>switchView(true);
+ host.addEventListener('click',e=>{
+  const pin=e.target.closest('.wpic');if(pin&&dlg.querySelector('[name=pin]')){
+   const p=+val('pin'),r=pin.getBoundingClientRect();
+   for(const [k,x] of [['x',(e.clientX-r.left)/r.width],['y',(e.clientY-r.top)/r.height]]){
+    const percent=Math.max(5,Math.min(95,Math.round(x*100)));dlg.querySelector('[name='+k+p+']').value=percent;
+    const mark=pin.querySelectorAll('span')[p];if(mark)mark.style[k==='x'?'left':'top']=percent+'%'
+   }unsaved=true
+  }
+  hit(e.target.closest('[data-wf]')?.dataset.wf)
+ });
+ dlg.addEventListener('cancel',e=>{if(lock||unsaved&&!confirm('关闭并放弃未保存的修改？'))e.preventDefault()});
+ dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(!['pin','role','q','board','platform'].includes(n))unsaved=true});
+ dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find')});
+ dlg.addEventListener('close',()=>{unsaved=false;dlg.innerHTML=''});
+ window.addEventListener('resize',fit);
+ const observer=new ResizeObserver(fit);observer.observe(root);observer.observe(root.parentElement);
+ document.fonts?.ready.then(fit);switchView(true)
+ },leave(){if(dlg?.open)dlg.close();clearInterval(poll)},fit};
+})();

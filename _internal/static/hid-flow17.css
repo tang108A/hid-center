@@ -1,0 +1,194 @@
+#hid-line.wf-on>:is(.lf-top,.lf-layout,#lf-message),#hid-line:not(.wf-on)>#w17{display:none!important}
+#hid-line #w17{--ink:#f0f6ff;--muted:#a8bfdc;--line:#344f78;--surface-solid:#132b48;--input-bg:#0b1c34;--accent:#70dcff;--card:#182e4d;--chip-bg:#1f4166;--lit:#54dfbd;--hot:#ffd28d;--pink:#f6a8cf;--text:#e5effe;color:var(--ink);font-size:13px;line-height:1.5}
+#hid-line #wboard,#hid-line #wmodal{border:1px solid #294976;color:var(--ink);background:radial-gradient(ellipse at 46% 0,#1c3e69aa,transparent 67%),linear-gradient(144deg,#101e3b,#0c1930);box-shadow:0 12px 36px #020b191c;overflow:hidden;border-radius:17px}
+#hid-line #w17 button{padding:7px 11px;font-size:13px;line-height:1.45;letter-spacing:0;background:#192f50;color:#d8e8fc;border:1px solid #385676;border-radius:8px;cursor:pointer;font-weight:500;white-space:normal;transition:.16s}
+#hid-line #w17 button:disabled{cursor:not-allowed;opacity:.48}
+#hid-line #w17 button.accent{background:#78ddff;border-color:#78ddff;color:#092342;font-weight:700}
+#hid-line #w17 button:hover:not(:disabled){background:#284f7d;border-color:#84d8ff;color:#fff;box-shadow:0 0 0 2px #5cbfff16}
+#w17 :is(.wcurrent,.wgroup,header,footer){display:flex;align-items:center;gap:9px}
+#w17 header small,#w17 footer .werror{flex:1}
+#w17 em,#w17 small{font-style:normal;font-size:12px;color:#a7c1df}
+#hid-line #wmodal{padding:0;width:min(760px,94vw);max-width:96vw;max-height:92vh;box-shadow:0 20px 110px #0007;font-size:14px}
+#hid-line #wmodal.big{width:min(1160px,95vw)}
+#wmodal[open]{display:flex;flex-direction:column}
+#wmodal::backdrop{background:#020d22aa;backdrop-filter:blur(4px)}
+#wmodal header,#wmodal footer{padding:12px 19px;flex-wrap:wrap;background:#132947;border-bottom:1px solid #335071}
+#wmodal header b{font-size:18px;margin-right:12px}
+#wmodal main{padding:16px 20px;overflow:auto;overscroll-behavior:contain;min-height:0}
+#wmodal footer{border-bottom:none;border-top:1px solid #375674}
+#wmodal .werror{color:#ffd597;min-width:90px;max-height:68px;overflow:auto;overflow-wrap:anywhere}
+#wmodal .wgroup{align-items:end;flex-wrap:wrap;margin:8px 0 12px}
+#wmodal label{display:flex;flex-direction:column;gap:5px;color:#cbe1f9;min-width:0;flex:1;margin:8px 0;font-size:13px}
+#wmodal .wgroup label{margin:0}
+#hid-line #w17 :is(input,select,textarea){width:100%;padding:8px;border-radius:7px;line-height:1.35;font-size:14px;background:#0a1d36;color:#f3f8ff;color-scheme:dark}
+#hid-line #w17 input[type=checkbox]{width:17px;height:17px;accent-color:#5ed0fa}
+#wmodal label.wcheck{flex-direction:row;align-items:center;margin:6px 0}
+#wmodal :is(.wnote,#wfolder){margin:8px 0;font-size:13px;color:#b7cfe7;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
+#wmodal :is(.wshot,details){margin:10px 0;padding:10px 14px;border:1px solid #365780;border-radius:10px;background:#10234190}
+#wmodal summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+#wmodal .wsplit{display:grid;grid-template-columns:43fr 57fr;align-items:start;gap:19px}
+#wmodal .wsplit>section{min-width:0}
+#wmodal .wsplit>section:first-child,#winspect{position:sticky;top:0;max-height:calc(85vh - 134px);overflow:auto}
+#w17 .wmedia{display:flex;align-items:center;justify-content:center;width:100%;background:#061226;border-radius:9px;overflow:hidden}
+#w17 .wmedia :is(video,img){max-width:100%;display:block;max-height:46vh}
+#w17 #winspect .wmedia :is(video,img){max-height:21vh}
+#w17 .wpic{position:relative;cursor:crosshair}
+#w17 .wpic span{font-size:12px;color:#fff;background:#161622d9;position:absolute;padding:5px 8px;border-radius:7px;white-space:nowrap;transform:translate(-50%,-50%)}
+#hid-line #w17 :is(.wfile,.wrow){display:flex;text-align:left;gap:5px;justify-content:space-between;align-items:center;width:100%;margin-bottom:7px;overflow-wrap:anywhere;flex-wrap:wrap}
+#w17 .wfile small{display:block;width:100%}
+#w17 .wrow em{color:var(--accent)}
+#w17[aria-busy=true] button{pointer-events:none}
+
+/* Full width production chart. Keep the tools rail independent from stage scale. */
+#hid-line #wboard{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;isolation:isolate;position:relative;min-width:0;grid-template-columns:minmax(0,1fr);padding:0 clamp(10px,1.22vw,24px);background:linear-gradient(135deg,#0c1c3a,#081632 75%);border-color:#335585;border-radius:15px;--blue:#69dcff;--violet:#c5afff;--pink:#ff97c5;--mint:#5debce;--dim:#aec6e8;--wire:#6282b1;--thin:#416da44f}
+#hid-line #wboard button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;outline-offset:4px;transition-property:color,background-color,border-color,box-shadow}
+#hid-line #w17 button:focus-visible{outline:2px solid #96e5ff}
+#hid-line #w17 button svg{flex-shrink:0}
+#hid-line #wboard .wbar{min-height:clamp(53px,7.6vh,76px);gap:8px;position:relative}
+#hid-line #wboard .wbar button{padding:7px 12px;border-color:#365481;background:#162b50;font-weight:550}
+#wboard .wbar svg{width:17px;height:17px}
+#hid-line #wboard .wbar .wnew{background:linear-gradient(120deg,#286adb,#3958cc);border-color:#558bf4;color:#fff}
+#wboard .wbar i{background:#324f79;color:#def6ff;font:600 12px/17px Consolas,monospace;border-radius:6px;padding:0 5px}
+#hid-line #wboard .wbrand{display:flex;align-items:center;justify-content:center;flex:1;gap:13px;color:#edfbff;min-width:0;white-space:nowrap;font-size:clamp(19px,1.6vw,31px);letter-spacing:.04em;text-shadow:0 1px 15px #78baff5c}
+#wboard .wbrand span{font-size:.74em;color:#b4d9ff;font-weight:600;letter-spacing:.03em}
+#wboard .wbrand:before,#wboard .wbrand:after{content:'';flex:1;height:9px;max-width:275px;transform:skew(42deg);border-bottom:1px solid #6491d6;background:linear-gradient(90deg,transparent 75%,#6a9efd8c 75% 82%,transparent 82% 85%,#599fff 85% 90%,transparent 90% 93%,#87dafa 93%);mask-image:linear-gradient(90deg,transparent,#000)}
+#wboard .wbrand:after{transform:scaleX(-1) skew(42deg)}
+#wboard .wcurrent{position:relative;z-index:1;gap:clamp(9px,1vw,20px);background:linear-gradient(102deg,#183561ab,#101f42);border:1px solid #345782;border-radius:10px;padding:clamp(6px,.92vh,11px) 10px clamp(6px,.92vh,11px) 16px}
+#wboard .wcurrent .wtag{font-size:12px;color:#a1bddf;border-right:1px solid #476285;padding-right:13px}
+#hid-line #wboard .wcurrent button:first-of-type{font-size:clamp(15px,1.12vw,22px);font-weight:650;color:#f2f8ff;text-overflow:ellipsis;display:block;overflow:hidden;text-align:left;background:none;padding:0;border:none;max-width:34%}
+#wboard .wcurrent em{color:#8be8ff;font-weight:600;background:#19446a;border-radius:6px;padding:4px 10px}
+#wboard .wcurrent em.danger{color:#ffcb84;background:#67432e}
+#hid-line #wboard .wcurrent p{overflow:hidden;flex:1;color:#adc3e1;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(12px,.94vw,15px);min-width:0}
+#hid-line #wboard .accent{padding:7px 14px;background:linear-gradient(120deg,#96ebff,#68d4ff);border-color:#94ebff;color:#052748}
+#wboard .wstage{display:flex;min-height:0;position:relative;gap:8px;margin:12px 0 0}
+#wboard .wviewport{flex:1;min-width:0;overflow:auto;border-radius:10px;position:relative;background:radial-gradient(ellipse at 45% 48%,#2857b055,transparent 67%),linear-gradient(90deg,#4675ad0e 1px,transparent 1px) center/34px 34px,linear-gradient(#4675ad0e 1px,transparent 1px) center/34px 34px,#0b1b38;scrollbar-width:thin;scrollbar-color:#5379b0 #0d1a33;container-type:size}
+#wboard .wflow{position:relative;height:100%;width:100%;min-width:798px;min-height:248px;--pitch:clamp(14px,1.72cqw,52px);--size:clamp(72px,min(8.55cqw,23cqh),170px);--label:clamp(13px,1.28cqw,29px);--small:clamp(12px,1.01cqw,16px)}
+#wboard .wphases{display:grid;grid-template-columns:3fr 3fr 2fr 2fr;position:absolute;top:4%;left:0;right:0;color:#a7c9f3;font-weight:600;font-size:clamp(12px,.94cqw,16px);letter-spacing:.15em}
+#wboard .wphases span{display:flex;gap:12px;align-items:center;padding:0 14px}
+#wboard .wphases span:before,#wboard .wphases span:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,transparent,#4974ab)}
+#wboard .wphases span:after{transform:scaleX(-1)}
+#wboard .wmain{position:absolute;inset:47% 1.3% auto;transform:translateY(-50%);display:grid;grid-template-columns:1fr .97fr .97fr 1fr 1.14fr 1fr 1.07fr 1fr .98fr 1fr;gap:var(--pitch);align-items:center;z-index:2}
+#hid-line #wboard .wnode{display:flex;position:relative;flex-direction:column;align-items:stretch;gap:clamp(6px,1cqw,18px);padding:0 3px;font-weight:650;font-size:var(--label);height:var(--size);border-radius:clamp(11px,1cqw,20px);background:linear-gradient(150deg,#1e4873,#18366b);border:1px solid #4f96c9;color:#ebf7ff;box-shadow:inset 0 1px 4px #98ebff1f,0 6px 18px #02061950}
+#wboard .wnode span{display:flex;justify-content:space-between;align-items:center;color:#82ebff;margin:0 10%}
+#wboard .wnode span b{font:700 1.36em/1.05 Consolas,monospace;letter-spacing:.02em}
+#wboard .wnode strong{font:inherit;font-size:1em;line-height:1.3;letter-spacing:.015em}
+#wboard .wnode svg{width:1.48em;height:1.48em}
+#hid-line #wboard .wnode:is(.n1,.n10){height:calc(.89 * var(--size));border-radius:28% / 35%}
+#hid-line #wboard .wnode:is(.n2,.n3){height:calc(.80 * var(--size));gap:.52em}
+#hid-line #wboard .wnode.done{border-color:#418eaf;background:linear-gradient(140deg,#17466d,#14325b)}
+#wboard .wnode.done span{color:#6be8d6}
+#hid-line #wboard .wnode.later{color:#bed3f3;border-color:#3c5988;background:linear-gradient(145deg,#1b355b,#13264b)}
+#wboard .wnode.later span{color:#92b1de}
+#hid-line #wboard .wnode:is(.here,.stop){height:calc(var(--size)*1.17);color:white;border-color:#99eaff;background:linear-gradient(155deg,#168efa,#345bd3 90%);box-shadow:0 0 0 4px #64cfff22,0 0 38px #31a5ff55,inset 0 1px 10px #8bf5ff66}
+#wboard .wnode:is(.here,.stop) span{color:#f4feff}
+#hid-line #wboard .wnode.stop{border-color:#ffd18d;background:linear-gradient(145deg,#9e542e,#6b3542);box-shadow:0 0 0 4px #ff973522,0 0 28px #ffa24340}
+#wboard .woptions,#wboard .wproduce,#wboard .wmodes,#wboard .wqc,#hid-line #wboard :is(.wmissing,.wloop){display:flex;position:absolute;transform:translate(-50%,-50%);align-items:center;gap:6px;z-index:2}
+#wboard .woptions{gap:clamp(19px,2.1cqw,39px)}
+#wboard .wproduce{gap:4px;max-width:47%;justify-content:center}
+#hid-line #wboard .wproduceitem{padding:5px 7px;border-radius:7px;background:linear-gradient(135deg,#253866,#173b55);border-color:#527cb1;color:#d9edff;font-size:11px;line-height:1.25;flex-direction:column;gap:1px;min-width:62px}
+#hid-line #wboard .wproduceitem i{font-style:normal;font-size:9px;color:#8fe5ff;max-width:86px;overflow:hidden;text-overflow:ellipsis}
+#hid-line #wboard .wproduceitem.wmeme{background:linear-gradient(135deg,#633b72,#31487c);border-color:#b382ca}
+#hid-line #wboard .wproduceitem.wmeme i{color:#f1c5ff}
+#hid-line #wboard :is(.woptions,.wmodes,.wqc) button,#hid-line #wboard :is(.wloop,.wmissing){padding:clamp(5px,1.42cqh,11px) clamp(8px,.85cqw,16px);border-radius:8px;font-size:var(--small);font-weight:600;line-height:1.35}
+#hid-line #wboard .woptions button{background:linear-gradient(112deg,#74376b,#453775);color:#ffe2f8;border-color:#c47bba;gap:6px}
+#wboard .woptions span{overflow:hidden;text-overflow:ellipsis;max-width:5.3em;min-width:2.4em}
+#wboard .woptions svg{width:1.1em;height:1.1em}
+#wboard .woptions i{font:normal 600 12px/1.4 Consolas,monospace;border-radius:4px;padding:0 4px;background:#ebbcff2b}
+#hid-line #wboard .wmodes button{background:#1e3464;border-color:#597abd;color:#c9dfff}
+#hid-line #wboard .wmodes button.chosen{border-color:#8ee1ff;color:white;background:#275a9b}
+#hid-line #wboard .wqc .wback{background:#582e52;border-color:#b56896;color:#ffc8e6}
+#hid-line #wboard .wqc .wpass{background:#103e47;border-color:#378c8c;color:#89f8e1}
+#hid-line #wboard .wqc .whuman{background:#513e32;color:#ffd392;border-color:#a37652}
+#hid-line #wboard .wloop{background:#112344;border:none;padding:3px 10px;color:#fea6d6;font-weight:500}
+#hid-line #wboard .wmissing{border-style:dashed;background:#422e2c;border-color:#df9f66;color:#ffc984}
+#wwires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:1}
+#wwires path{stroke:#6a8dc4;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
+#wwires .on{stroke:#3caaaa;stroke-width:2.4}
+#wwires .pulse{stroke:#83ffe8;stroke-dasharray:5 16;animation:wtransfer 1.4s linear infinite}
+@keyframes wtransfer{to{stroke-dashoffset:-21}}
+@media(prefers-reduced-motion:reduce){#wwires .pulse{animation:none;stroke-dasharray:none}}
+#wwires .fork{stroke:#c998e4}
+#wwires .via{stroke:#709ce9}
+#wwires .warn{stroke:#dc80af;stroke-dasharray:5 5}
+#wwires .human{stroke:#fab567}
+#wwires .pass{stroke:#56d6c0}
+#wwires .tip{stroke-dasharray:none;stroke-width:2}
+
+#wboard .wrail{display:flex;flex-direction:column;width:60px;background:#0e2040;border:1px solid #2c4770;border-radius:10px;gap:4px;padding:5px;overflow:auto;scrollbar-width:thin;scrollbar-color:#41618e transparent}
+#hid-line #wboard .wrail button{flex:none;background:none;border-color:transparent;border-radius:7px;padding:7px 4px;min-height:36px;gap:8px;color:#b6d2f1}
+#wboard .wrail svg{width:20px;height:20px}
+#wboard .wrail span{display:none}
+#hid-line #wboard .wrail button.wstock{color:#98eaff;display:flex;flex-direction:column;padding:8px 0;gap:4px;border-color:#2b5987;background:#123358}
+#wboard .wstock b{font:600 12px/15px Consolas,monospace}
+#wboard .wrail button:last-child{margin-top:auto}
+#wboard.expanded .wrail{width:170px}
+#hid-line #wboard.expanded .wrail button{flex-direction:row;justify-content:flex-start;padding:8px 9px}
+#wboard.expanded .wrail span{display:inline}
+
+#wboard .wfoot{height:clamp(34px,5.7vh,56px);gap:20px;font-size:12px;color:#aac4e2;padding:0 3px}
+#wboard .wfoot span{display:inline-flex;align-items:center;gap:7px}
+#wboard .wfoot span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#60dec6}
+#wboard .wfoot span:nth-child(2):before{background:#56beff;box-shadow:0 0 7px #479fff}
+#wboard .wfoot span:nth-child(3):before{background:#ffb26c}
+#wboard .wfoot span:nth-child(4):before{background:#7691b6}
+#wboard .wfoot span:nth-child(5):before{background:none;height:0;width:19px;border-top:2px dashed #dc80af;border-radius:0}
+#wboard .wfoot b{margin-left:auto;color:#c8e0ff}
+#hid-line #w17 #wboard button:hover:not(:disabled):not(.stop,.here),#hid-line #w17 #wmodal .wchoice.chosen{color:white;background:#285894;border-color:#a2e8ff;box-shadow:0 0 0 2px #74dfff24}
+#hid-line #w17 #wboard .wnode:hover{filter:brightness(1.15);outline:2px solid #90ebff;outline-offset:2px}
+#hid-line #w17 #wboard button.accent:hover{color:#061c32;background:#adefff}
+@container (max-height:335px){
+ #wboard .wphases{top:1.3%}
+ #hid-line #wboard .wnode{gap:3px}
+ #hid-line #wboard :is(.woptions,.wmodes,.wqc) button{padding:4px 7px}
+}
+@container (max-width:1100px){
+ #wboard .wflow{--label:12px}
+ #hid-line #wboard :is(.woptions,.wmodes,.wqc) button{gap:3px;padding:5px 6px}
+ #wboard :is(.wmodes,.wqc){gap:4px}
+ #wboard .woptions span{max-width:4.3em}
+}
+@media(max-width:1200px),(max-height:730px){
+ #hid-line #wboard{padding:0 9px}
+ #hid-line #wboard .wbar{min-height:46px;gap:6px}
+ #hid-line #wboard .wbar button{font-size:12px;padding:5px 7px;gap:4px}
+ #wboard .wcurrent{padding:5px 8px;gap:8px}
+ #hid-line #wboard .wcurrent button.accent{padding:6px 9px}
+ #wboard .wstage{gap:5px;margin-top:7px}
+ #wboard .wfoot{height:32px}
+ #wboard .wrail{gap:1px;width:53px;padding:3px}
+ #hid-line #wboard .wrail button{padding:5px 2px;min-height:30px}
+
+
+}
+@media(max-width:980px){
+ #wmodal .wsplit{grid-template-columns:1fr}
+ #wmodal .wsplit>section:first-child,#winspect{position:static}
+ #wboard .wbrand span,#wboard .wcurrent .wtag,#wboard .wbar .wrefresh span,#wboard .wfoot small{display:none}
+}
+@media(max-width:760px){
+ #hid-line #wboard .wbar{overflow:auto}
+ #hid-line #wboard .wbrand,#wboard .wcurrent small,#wboard .wfoot b{display:none}
+ #wboard .wfoot{gap:10px;overflow:auto;white-space:nowrap}
+ #wboard .wcurrent{flex-wrap:wrap}
+ #wboard .wcurrent p{display:none}
+ #hid-line #wboard .wcurrent button:first-of-type{flex:1;max-width:none}
+ #wboard .wbar button{flex:none}
+}
+
+#hid-line #wboard .wstage{container:stage / size}
+#hid-line #wboard .wrail button{flex-direction:column;gap:5px}
+#hid-line #wboard.expanded .wrail button{flex-direction:row;gap:6px}
+#wboard .wrail small{font-size:11px;line-height:1.25;color:inherit}
+#wboard.expanded .wrail small{display:none}
+#wboard .wfold svg{transform:scaleX(-1)}
+#wboard.expanded .wfold svg{transform:none}
+#wboard .woptions i{font-family:inherit;font-size:11px;font-weight:500;color:#ffeaff}
+@container stage (max-height:407px){#wboard .wrail small{display:none}}
+@container (max-width:900px){
+ #wboard .wflow{--label:11px;--pitch:12px}
+ #hid-line #wboard .wqc button,#hid-line #wboard .wmodes button{padding:4px 5px;font-size:11px}
+ #hid-line #wboard .woptions button{font-size:11px}
+ #hid-line #wboard .wloop{padding:2px 3px;font-size:11px}
+}
+@media(max-width:1060px){#wboard.expanded .wrail{width:150px}#hid-line #wboard.expanded .wrail button{padding:6px 4px;font-size:12px;gap:3px}}
+@media(max-width:964px){#wboard.expanded .wrail{position:absolute;inset:0 0 0 auto;z-index:6;box-shadow:-16px 0 22px #040f2799}#wboard.expanded .wviewport{margin-right:58px}}
