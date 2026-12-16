@@ -8,6 +8,7 @@ _internal/extensions/*
 !_internal/extensions/line_assets.py
 !_internal/extensions/line_maker.py
 !_internal/extensions/line_api.py
+!_internal/extensions/wechat_addons.py
 !_internal/extensions/line_agents.py
 !_internal/extensions/line_agent_api.py
 !_internal/extensions/tests/

@@ -1,0 +1,202 @@
+"""F11 controlled content agents. Advisory-only JSON; no I/O, models or task writes."""
+import re
+
+SCHEMA = "hid.content-agent.v1"
+VERSION = "20261217-U3.2-F11"
+BOARDS = ("BGO", "商务KTV")
+PLATFORMS = ("dy", "xhs")
+REACTIONS = ("宠物动态", "魔改搞笑")
+AUX = ("宠物动态", "魔改搞笑", "表情", "动图", "贴纸", "转场", "音效", "背景音乐", "配音")
+LIMITS = {"title": 32, "body": 480, "mood": 12, "action": 14, "pace": 22, "meme": 20, "reaction_type": 12}
+FORBIDDEN = re.compile(r"(?:稳赚|承诺收益|全网第一|必火|包过|百分百|绝对有效|[。？！、，]{3,}|加我|联系方式|评论.{0,4}联系|https?://)")
+
+
+def problem(code, node, message, severity="block"):
+    return {"code": code, "node": node, "severity": severity, "message": message}
+
+
+def envelope(agent, issues, **payload):
+    return {"schema": SCHEMA, "version": VERSION, "agent": agent, "mode": "shadow",
+            "approved": not any(x["severity"] == "block" for x in issues),
+            "issues": issues, "advisory_only": True, "can_publish": False, **payload}
+
+
+def _text(value, field, issues, limit=None):
+    value = value.strip() if isinstance(value, str) else ""
+    if not value or len(value) > (limit or LIMITS[field]) or any(ord(x) < 32 for x in value):
+        issues.append(problem("COPY_FIELD", "文案", field + " 为空、超长或含控制字符"))
+    return value
+
+
+def _copy(board, platform, candidate):
+    issues = []
+    if board not in BOARDS or platform not in PLATFORMS:
+        issues.append(problem("SCOPE_INVALID", "文案", "业务板块或平台无效"))
+    if not isinstance(candidate, dict):
+        return {}, issues + [problem("COPY_TYPE", "文案", "文案候选必须是 JSON 对象")]
+    z = {k: _text(candidate.get(k), k, issues) for k in LIMITS}
+    parts = candidate.get("parts")
+    if not isinstance(parts, list) or len(parts) != 2:
+        issues.append(problem("COPY_PARTS", "文案", "分镜文案必须恰好两段"))
+        parts = []
+    else:
+        clean = []
+        for value in parts:
+            value = value.strip() if isinstance(value, str) else ""
+            if not value or len(value) > 16 or "\n" in value:
+                issues.append(problem("COPY_PARTS", "文案", "每段分镜须为 1 至 16 字且不含换行"))
+            clean.append(value)
+        parts = clean
+    if z.get("reaction_type") not in REACTIONS:
+        issues.append(problem("REACTION_INVALID", "文案", "反应分支仅支持宠物动态或魔改搞笑"))
+    if FORBIDDEN.search(" ".join([z.get("title", ""), z.get("body", ""), *parts])):
+        issues.append(problem("COPY_UNSAFE", "文案", "文案含联系方式、过度承诺或异常标点"))
+    z["parts"] = parts
+    source = candidate.get("source", "")
+    z["source"] = source[:160] if isinstance(source, str) else ""
+    return z, issues
+
+
+def copy_agent(board, platform, candidate):
+    z, issues = _copy(board, platform, candidate)
+    return envelope("copy", issues, board=board, platform=platform, copy=z)
+
+
+def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
+    z, issues = _copy(board, platform, candidate)
+    try:
+        length, split = float(length), float(split)
+        if not 4 <= length <= 7 or not .9 <= split <= length - .9:
+            raise ValueError()
+    except (TypeError, ValueError, OverflowError):
+        issues.append(problem("TIMELINE_INVALID", "渲染", "片长或分段点无效"))
+        length, split = 5.5, 2.3
+    shots = []
+    if z and len(z.get("parts", [])) == 2:
+        shots = [
+            {"seq": 1, "at": 0, "seconds": round(split - .18, 2), "text": z["parts"][0],
+             "mood": "铺垫", "visual_need": board + "底图", "audio_need": "底图原声静音"},
+            {"seq": 2, "at": split, "seconds": round(length - split, 2), "text": z["parts"][1],
+             "mood": z["mood"], "action": z["action"], "reaction_type": z["reaction_type"],
+             "visual_need": z["reaction_type"] + " " + z["action"] + " " + z["mood"],
+             "audio_need": z["mood"] + "情绪配音＋本地热门BGM"}
+        ]
+    result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
+                      fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
+                                     "index_only": True, "allow_cross_board": False,
+                                     "allowed_reactions": list(REACTIONS)})
+    validation = validate_storyboard_plan(result)
+    result["issues"].extend(validation["issues"])
+    result["approved"] = not any(x["severity"] == "block" for x in result["issues"])
+    return result
+
+
+def validate_storyboard_plan(plan):
+    """Reject asset identity from an agent plan; only the fixed matcher may resolve it."""
+    issues = []
+    forbidden = {"path", "ref", "sha", "asset_id", "url"}
+
+    def walk(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key.lower() in forbidden:
+                    issues.append(problem("AGENT_ASSET_IDENTITY", "素材", "分镜 Agent 不得指定素材路径或身份"))
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+    walk(plan.get("shots", []))
+    shots = plan.get("shots", [])
+    if not isinstance(shots, list) or len(shots) != 2:
+        issues.append(problem("SHOT_COUNT", "渲染", "影子分镜必须包含两段"))
+        return {"issues": issues}
+    for i, shot in enumerate(shots, 1):
+        try:
+            at, seconds = float(shot["at"]), float(shot["seconds"])
+            if at < 0 or seconds <= 0 or (i == 1 and abs(at) > .001):
+                raise ValueError()
+            if i > 1:
+                previous = shots[i - 2]
+                if abs(at - float(previous["at"]) - float(previous["seconds"]) - .18) > .03:
+                    issues.append(problem("SHOT_GAP", "渲染", "分镜入点与规定停顿不一致"))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            issues.append(problem("SHOT_TIME", "渲染", "分镜时间无效"))
+    return {"issues": issues}
+
+
+def quality_agent(task, require_bgm=False):
+    task = task if isinstance(task, dict) else {}
+    board, platform = task.get("board"), task.get("platform")
+    z, issues = _copy(board, platform, task.get("copy"))
+    layers = task.get("layers")
+    if not isinstance(layers, list) or not layers:
+        issues.append(problem("BASE_MISSING", "素材", "缺少底图"))
+        layers = []
+    expected_scope = str(board) + "/" + ("抖音" if platform == "dy" else "小红书")
+    seen = set()
+    for i, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            issues.append(problem("LAYER_TYPE", "素材", "图层必须是 JSON 对象"))
+            continue
+        if i == 0:
+            if layer.get("role") != "底图" or layer.get("scope") != expected_scope:
+                issues.append(problem("BASE_SCOPE", "素材", "底图角色或板块不匹配"))
+            if layer.get("volume") != 0:
+                issues.append(problem("BASE_AUDIO", "渲染", "底图原声必须为 0"))
+            expected = ("视频", "动图", "图片") if platform == "dy" else ("图片",)
+            if layer.get("kind") not in expected:
+                issues.append(problem("BASE_KIND", "素材", "底图类型不适用于当前平台"))
+        elif layer.get("role") not in AUX:
+            issues.append(problem("AUX_ROLE", "素材", "辅助素材角色无效"))
+        sha = layer.get("sha")
+        if i and sha in seen:
+            issues.append(problem("DUPLICATE_MEDIA", "素材", "同一文件不能重复叠加"))
+        if sha:
+            seen.add(sha)
+        if layer.get("role") in REACTIONS and layer.get("checked"):
+            tags = layer.get("tags", "")
+            if z.get("action") and z["action"] not in tags:
+                issues.append(problem("REACTION_ACTION", "素材", "已核定反应素材的动作与文案不一致"))
+        try:
+            at, seconds = float(layer.get("at", 0)), float(layer.get("seconds", 0))
+            if at < 0 or seconds <= 0:
+                raise ValueError()
+        except (TypeError, ValueError, OverflowError):
+            issues.append(problem("LAYER_TIME", "渲染", "图层时间无效"))
+    if platform == "xhs":
+        labels = task.get("tags", [])
+        valid = isinstance(labels, list) and len(labels) in (1, 2)
+        if valid:
+            valid = bool(re.fullmatch(r"身高 [12]\d\d [\u3400-\u9fffA-Za-z]{1,8}", labels[0]))
+            if len(labels) == 2:
+                valid = valid and bool(re.fullmatch(r"(兴趣|爱好) [\u3400-\u9fffA-Za-z]{1,8}", labels[1]))
+        if not valid:
+            issues.append(problem("XHS_LABEL", "文案", "小红书测试标记格式不正确"))
+    roles = {x.get("role") for x in layers if isinstance(x, dict)}
+    if platform == "dy" and "配音" not in roles:
+        issues.append(problem("VOICE_MISSING", "素材", "未配置独立情绪配音", "warning"))
+    if platform == "dy" and "背景音乐" not in roles:
+        issues.append(problem("BGM_MISSING", "素材", "热门BGM曲库为空或未匹配", "block" if require_bgm else "warning"))
+    visual_flags = task.get("visual_flags", {})
+    if isinstance(visual_flags, dict):
+        for layer in layers:
+            if not isinstance(layer, dict):
+                continue
+            flags = visual_flags.get(layer.get("sha"), [])
+            if isinstance(flags, str):
+                flags = [flags]
+            for message in flags:
+                issues.append(problem("VISUAL_FLAG", "素材", str(message)[:160]))
+    issues.append(problem("VISUAL_REVIEW_REQUIRED", "素材", "屏摄、正脸、招牌、水印和画面语义仍需人工实看", "manual"))
+    return envelope("quality", issues, task_id_present=bool(task.get("id")),
+                    decision="advisory_only", mutations=[], publish_action=False)
+
+
+def contracts():
+    return {"schema": SCHEMA, "version": VERSION, "mode": "shadow_only",
+            "agents": {"copy": sorted(LIMITS) + ["parts", "source"],
+                       "storyboard": ["seq", "at", "seconds", "text", "mood", "action", "reaction_type", "visual_need", "audio_need"],
+                       "quality": ["code", "node", "severity", "message"]},
+            "fixed_program": ["素材索引", "最终素材匹配", "渲染执行", "任务队列", "状态回写", "失败重试", "人工接管", "暂停", "作废", "发布调度"],
+            "guards": {"external_model": False, "task_writes": False, "asset_identity_from_agent": False,
+                       "cross_board": False, "automatic_publish": False, "wechat_reception_changed": False}}
