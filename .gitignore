@@ -11,6 +11,7 @@ _internal/extensions/*
 !_internal/extensions/wechat_addons.py
 !_internal/extensions/line_agents.py
 !_internal/extensions/line_agent_api.py
+!_internal/extensions/line_review.py
 !_internal/extensions/tests/
 _internal/extensions/tests/*
 !_internal/extensions/tests/test_content_factory.py

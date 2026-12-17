@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / "_internal" / "extensions"))
 
 import line_agents as agents
 import line_agent_api as agent_api
+import line_review as grades
 import line_api as api
 import line_assets as assets
 
@@ -27,7 +28,7 @@ def media(root, name, role, scope="", duration=8, audio=True, sha=None):
     path.write_bytes(name.encode("utf8"))
     sha = sha or hashlib.sha256(path.read_bytes()).hexdigest()
     return {"id": "id-" + name, "path": str(path), "sha": sha, "kind": "音频" if role in ("背景音乐", "配音") else "视频",
-            "role": role, "scope": scope, "stat": "", "name": name, "duration": duration,
+            "role": role, "scope": scope, "stat": assets.stat(path), "name": name, "duration": duration,
             "audio": audio, "w": 720, "h": 1280, "tags": "跳舞 欢快", "rights": "仅内部",
             "proof": "", "usage": "", "checked": False, "labelRev": 0, "review": "", "fixed": True}
 
@@ -35,6 +36,7 @@ def media(root, name, role, scope="", duration=8, audio=True, sha=None):
 def schema(db):
     db.executescript("""create table assets(id text primary key,path text,sha text,kind text,role text,scope text,info text);
                      create table meta(key text primary key,info text);
+                     create table marks(id text primary key,info text);
                      create table tasks(id text primary key,info text);
                      create table events(id text,info text);""")
 
@@ -106,6 +108,43 @@ class ControlledAgentTests(unittest.TestCase):
             issue = next(x for x in result["issues"] if x["code"] == "VISUAL_FLAG")
             self.assertEqual(issue["node"], "素材")
             self.assertFalse(result["publish_action"])
+
+
+class MaterialReviewTests(unittest.TestCase):
+    def test_seed_deduplicates_and_manual_annotation_wins(self):
+        sha = next(iter(grades.SEED))
+        rows = [{"id": "original", "sha": sha, "name": "original.mp4"},
+                {"id": "copy", "sha": sha, "name": "copy.mp4"}]
+        result = grades.catalog(rows)
+        self.assertEqual(result["total_unique"], 1)
+        self.assertEqual(result["counts"]["review"], 1)
+        rows.append({"id": "reviewed", "sha": sha, "name": "reviewed.mp4",
+                     "quality": "approved", "review": "已复核使用范围"})
+        result = grades.catalog(rows)
+        self.assertEqual(result["counts"]["review"], 0)
+        self.assertEqual(result["counts"]["approved"], 1)
+        self.assertEqual(grades.flag_map(rows), {})
+
+    def test_quality_annotation_and_blacklist_exclusion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = assets.FIXED["BGO/抖音"]
+            assets.FIXED["BGO/抖音"] = root
+            try:
+                with sqlite3.connect(":memory:") as db:
+                    schema(db)
+                    blocked = media(root, "blocked.mp4", "底图", "BGO/抖音")
+                    insert(db, blocked)
+                    saved = api.change(db, {"op": "mark", "id": blocked["id"], "sha": blocked["sha"],
+                                            "labelRev": 0, "tags": "跳舞 欢快", "rights": "仅内部",
+                                            "proof": "", "usage": "", "confirm": True,
+                                            "quality": "blocked", "review": "测试禁用"})
+                    self.assertEqual(saved["quality"], "blocked")
+                    task = {"id": "shadow", "number": 1, "board": "BGO", "platform": "dy",
+                            "copy": candidate(), "length": 5.5, "split": 2.3}
+                    self.assertEqual(api.suggest(db, task), [])
+            finally:
+                assets.FIXED["BGO/抖音"] = old
 
 
 class FixedProgramRegressionTests(unittest.TestCase):

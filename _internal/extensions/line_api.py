@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter,HTTPException
 from fastapi.responses import FileResponse
 from contextlib import closing
-import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio
+import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades
 from story_api import fail,pack,now
 router=APIRouter(prefix='/factory-v6/line')
 mutex=threading.RLock()
@@ -45,6 +45,7 @@ def candidates(c,role,action='',mood=''):
     for raw, in rows:
         x=json.loads(raw)
         if not (x.get('checked') or x.get('fixed')):continue
+        if x.get('quality')=='blocked':continue
         if action and not (action in x['tags'] or mood in x['tags']):continue
         result.append(x)
     return result
@@ -84,7 +85,7 @@ def suggest(c,t,base=None):
         raw=c.execute("select info from assets where role='底图' and scope=? and kind in ('视频','动图','图片') order by id",(scope(t),)).fetchall()
     raw=[json.loads(v[0]) for v in raw]
     raw=[x for x in raw if Path(x['path']).is_relative_to(b.folder(t['board'],t['platform']))]
-    raw=[x for x in raw if x['kind']=='图片' or x['duration']>=t['length']]
+    raw=[x for x in raw if (x['kind']=='图片' or x['duration']>=t['length']) and x.get('quality')!='blocked']
     if not raw:return []
     x=base or raw[(t['number']-1)%len(raw)];primary(t,x)
     layers=[putlayer(x,'底图',0,t['length'],540,'中央',0)]
@@ -133,6 +134,8 @@ def review(c,t,live=False):
     seen=set()
     for i,z in enumerate(t['layers']):
         x=b.row(c,z['id'])
+        if x.get('quality')=='blocked':fail('素材已列入禁用清单，请更换后再质检')
+        if live and x.get('quality')=='review':fail('待复核素材仅限内部试样，请先完成质量分级')
         if x['sha']!=z['sha'] or z['path']!=x['path'] or x['role']!=z['role']:fail('素材版本已变化，需重新匹配')
         if i==0:primary(t,x)
         elif x['role'] not in AUX or t['platform']=='xhs' or (x['role'] in ('音效','背景音乐','配音') and not x['audio']) or (x['role'] not in ('音效','背景音乐','配音') and x['kind'] not in ('动图','视频','图片')):fail('图层类型不符')
@@ -314,7 +317,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261217-U3.2-F11',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
+        return dict(version='20261217-U3.2-F11.1',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]
@@ -326,7 +329,7 @@ def search(role:str='',scope:str='',q:str='',page:int=0):
         sql+=" and instr(lower(path||id||sha||json_extract(info,'$.tags')),lower(?))>0";args.append(q[:96])
     with b.db() as c:
         n=c.execute('select count(*) from ('+sql+')',args).fetchone()[0]
-        items=[json.loads(z[0]) for z in c.execute(sql+" order by json_extract(info,'$.checked') desc,path limit 25 offset ?",[*args,max(page,0)*25])]
+        items=[grades.enrich(json.loads(z[0])) for z in c.execute(sql+" order by json_extract(info,'$.checked') desc,path limit 25 offset ?",[*args,max(page,0)*25])]
         return dict(total=n,items=items)
 @router.get('/task/{key}')
 def detail(key:str):
@@ -386,7 +389,12 @@ def change(c,v):
     else:
         if v['rights'] not in ('待核对','仅内部','已核对'):fail('请选择授权状态')
         if v['rights']=='已核对' and not(v['proof'].strip() and v['usage'].strip() and v.get('confirm')):fail('缺少依据、允许平台或人工确认')
-        mark=dict(tags=v['tags'].strip()[:150],rights=v['rights'],proof=v['proof'].strip()[:200],usage=v['usage'].strip()[:120],sha=x['sha'],checked=bool(v.get('confirm')),labelRev=x.get('labelRev',0)+1)
+        quality=v.get('quality',x.get('quality',''))
+        if quality not in grades.VALID:fail('质量分级无效')
+        review_note=v.get('review',x.get('review','')).strip()[:200]
+        if quality and not v.get('confirm'):fail('质量分级需要人工确认')
+        if quality in ('review','blocked') and not review_note:fail('待复核或禁用素材必须填写具体原因')
+        mark=dict(tags=v['tags'].strip()[:150],rights=v['rights'],proof=v['proof'].strip()[:200],usage=v['usage'].strip()[:120],sha=x['sha'],checked=bool(v.get('confirm')),labelRev=x.get('labelRev',0)+1,quality=quality,review=review_note)
         if mark['rights']=='已核对' and (not mark['proof'] or not mark['usage']):fail('依据不可为空')
         x.update(mark);c.execute('insert or replace into marks values(?,?)',(x['id'],pack(mark)))
     c.execute('update assets set role=?,scope=?,info=? where id=?',(x['role'],x['scope'],pack(x),x['id']))

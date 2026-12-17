@@ -2,7 +2,7 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261217-U3.2-F11"
+VERSION = "20261217-U3.2-F11.1"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 REACTIONS = ("宠物动态", "魔改搞笑")

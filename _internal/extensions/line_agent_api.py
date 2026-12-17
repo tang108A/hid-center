@@ -7,19 +7,10 @@ import line_assets as b
 import line_maker as m
 import line_api as fixed
 import line_agents as agents
+import line_review as review
 from story_api import fail
 
 router = APIRouter(prefix="/factory-v6/agents")
-
-# Curated from the F10.1 contact-sheet review. Advisory only; originals are untouched.
-VISUAL_FLAGS = {
-    "b6327b14cd8db656fadefc37bf105671b3e70087601d151cbb0aec40c7f99974": ["画面为手机屏摄，自动发布前需替换或复核"],
-    "e6a945cd6cfec19fd9d76bffe3634800dc13f1272c4e56127900b2a642d3f264": ["近距离正脸，需核对肖像与使用场景"],
-    "1eab5ffc50853b18cf85165d963c1055f2090fd1f325b40912b5b252efce8aec": ["画面含明显招牌或屏幕文字，需复核"],
-    "035e7aea289e89c1f58b00aadb1187996e289537b14e12d637581978cabc61e0": ["画面含手机屏摄和近景人物，需复核"],
-    "d4d46a7f851996dc80c5de07bf8f8356035bfd165ec6633e77cdad4764113248": ["画面含明显招牌，需核对场景和标识"],
-    "4b8c32e1511a74e9c8b881f4efd1b12c31e580630948efe59446320069d67dfa": ["画面偏暗且主体难辨认，需替换或复核"],
-}
 
 
 def readonly():
@@ -34,10 +25,12 @@ def records(rows):
 
 
 def brief(x):
+    x = review.enrich(x)
     return {"id": x["id"], "sha": x["sha"], "name": x["name"], "role": x["role"],
             "scope": x.get("scope", ""), "kind": x["kind"], "duration": x.get("duration", 0),
             "audio": x.get("audio", False), "tags": x.get("tags", ""),
-            "visual_review": VISUAL_FLAGS.get(x["sha"], [])}
+            "quality": x["quality"], "quality_label": x["quality_label"], "quality_source": x["quality_source"],
+            "visual_review": [x["review"]] if x["quality"] in ("review", "blocked") else []}
 
 
 def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
@@ -46,6 +39,8 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
     root = b.folder(board, platform)
     bases = []
     for x in rows:
+        if review.effective(x)["quality"] == "blocked":
+            continue
         try:
             from pathlib import Path
             if not Path(x.get("ref", x["path"])).is_relative_to(root):
@@ -62,7 +57,7 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
     layers = []
     if bases:
         base = fixed.putlayer(bases[0], "底图", 0, length, 540, "中央", 0)
-        base.update(scope=bases[0]["scope"], kind=bases[0]["kind"])
+        base.update(scope=bases[0]["scope"], kind=bases[0]["kind"], quality=review.effective(bases[0])["quality"])
         layers.append(base)
     if platform == "dy":
         for role in (copy["reaction_type"], "宠物动态" if copy["reaction_type"] == "魔改搞笑" else "魔改搞笑"):
@@ -70,7 +65,7 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
             if options:
                 x = options[0]
                 layer = fixed.putlayer(x, role, split, min(x.get("duration") or 1.6, length - split, 3), 220, "右", 0)
-                layer.update(kind=x["kind"], checked=x.get("checked", False))
+                layer.update(kind=x["kind"], checked=x.get("checked", False), quality=review.effective(x)["quality"])
                 layers.append(layer)
                 break
         voice = next((x for x in fixed.candidates(c, "配音", "", copy["mood"]) if x.get("audio")), None)
@@ -86,6 +81,19 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
 @router.get("/contracts")
 def contracts():
     return agents.contracts()
+
+
+@router.get("/material-reviews")
+def material_reviews():
+    with closing(readonly()) as c:
+        rows = records(c.execute("select info from assets"))
+    result = review.catalog(rows)
+    result.update(mode="readonly_catalog", writes={"tasks": 0, "events": 0, "assets": 0},
+                  rules={"approved": "人工实看画面可用；授权仍按原字段单独核对",
+                         "review": "灰名单，保留内部试样并在质检中提示，不直接发布",
+                         "blocked": "黑名单，固定匹配排除；原文件仍保留",
+                         "unrated": "未分级不等于可用，也不等于禁用"})
+    return result
 
 
 @router.post("/shadow")
@@ -107,12 +115,14 @@ def shadow(v: dict):
                 "writes": {"tasks": 0, "events": 0, "bgm_history": 0}, "published": False}
     with closing(readonly()) as c:
         bases, layers = fixed_preview(c, board, platform, copy_result["copy"], float(length), float(split), str(v.get("base_sha", "")))
+        flags = review.flag_map(records(c.execute("select info from assets")))
+    labels = v.get("tags") if isinstance(v.get("tags"), list) else ["身高 165 测试", "爱好 徒步"]
     task = {"board": board, "platform": platform, "copy": copy_result["copy"], "layers": layers,
-            "tags": ["身高 165 测试", "爱好 徒步"] if platform == "xhs" else [],
-            "visual_flags": VISUAL_FLAGS}
+            "tags": labels if platform == "xhs" else [], "visual_flags": flags}
     quality = agents.quality_agent(task, bool(v.get("require_bgm", False)))
     return {"schema": agents.SCHEMA, "version": agents.VERSION, "copy": copy_result,
             "storyboard": storyboard, "fixed_preview": [brief(x) for x in bases[:5]], "quality": quality,
+            "material_review": {"flagged_unique": len(flags), "base_quality": review.effective(bases[0])["quality_label"] if bases else "无底图"},
             "boundaries": {"agent_selected_asset": False, "fixed_matcher_preview_only": True,
                            "visual_flags_are_advisory": True, "production_task_id": None},
             "writes": {"tasks": 0, "events": 0, "bgm_history": 0}, "published": False}

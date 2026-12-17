@@ -1,6 +1,7 @@
 (()=>{
 'use strict';
 const base=location.protocol+'//'+location.hostname+':8788/factory-v6/line/';
+const agentBase=location.protocol+'//'+location.hostname+':8788/factory-v6/agents/';
 const esc=x=>String(x??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
 const btn=(s,k,cl='',dis=false)=>'<button type="button" class="'+cl+'" data-wf="'+esc(k)+'" '+(dis?'disabled':'')+'>'+esc(s)+'</button>';
 const opt=(list,v)=>list.map(o=>{let [k,n]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(k)+'" '+(String(k)===String(v)?'selected':'')+'>'+esc(n)+'</option>'}).join('');
@@ -12,11 +13,12 @@ const glyph=(s)=>'<svg viewBox="0 0 24 24" width="23" height="23" fill="none" st
 const symbols=['M5 21V3m0 1h13l-3 5 3 5H5','M5 3h10l4 4v14H5z M9 9h3m-3 4h6m-6 4h5','M3 6h18v12H3z M8 6v12m8-12v12M4 3h2m4 0h4m4 0h2','M4 4h16v16H4z M4 16l5-6 4 5 2-2 5 6M15 8h1','M12 2l8 4v6q0 6-8 10Q4 18 4 12V6z M8 12l3 3 5-6','M4 4h16v16H4z M10 8l6 4-6 4z','M3 11L21 3l-6 18-4-7z M11 14L21 3'];
 const ps={dy:'抖音',xhs:'小红书'},aux=['宠物动态','魔改搞笑','表情','动图','贴纸','转场','音效','背景音乐','配音'];
 const checks=['底图属于当前板块，画面能支撑故事','角色、动作、情绪和入点贴合','已核对水印、正脸、招牌、平台标识及授权缺口','字幕、错字、标点和口播节奏已校对','已检查敏感内容、违规画面及过度承诺','小红书标记已核对或此稿不适用'];
-async function api(k,v){
- const r=await fetch(base+k,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
+async function request(url,v){
+ const r=await fetch(url,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
  const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
 }
-let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,unsaved=false;
+const api=(k,v)=>request(base+k,v),agentApi=(k,v)=>request(agentBase+k,v);
+let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,unsaved=false,agentResult=null;
 const $=q=>host.querySelector(q), val=k=>dlg.querySelector('[name="'+k+'"]')?.value||'',yes=k=>!!dlg.querySelector('[name="'+k+'"]')?.checked;
 const action=async v=>api('apply',{id:t?.id,rev:t?.rev,...v});
 const play=(x,final=false)=>{const src=base+'preview/'+(final?t.id+'?final=true':x.id);return ['图片','动图'].includes(x.kind)?'<img src="'+src+'" alt="素材预览">':['视频','音频'].includes(x.kind)?'<video controls preload="metadata" crossorigin="use-credentials" playsinline src="'+src+'"></video>':note('保留原件，未作为可用画面')};
@@ -86,7 +88,7 @@ function draw(){
  board.innerHTML=
  '<header class="wbar">'+iconButton('M5 12h14M12 5v14','新任务','new','wnew')+iconButton(queueIcon,'任务队列','queue','','<i>'+state.tasks.length+'</i>')+
  '<div class="wbrand"><b>霖哥内容工厂</b><span>1–10 裂变闭环图</span></div>'+
- iconButton('M20 11v10H4V4h11M8 11l4 4L22 4','内容复核','wb')+btn('原发布台 ↗','old')+iconButton('M21 5v6h-6M21 11a9 9 0 1 0-.8 5','刷新','refresh','wrefresh')+'</header>'+
+ iconButton('M20 11v10H4V4h11M8 11l4 4L22 4','内容复核','wb')+iconButton(symbols[4],'F11 建议','advice','wagent')+btn('原发布台 ↗','old')+iconButton('M21 5v6h-6M21 11a9 9 0 1 0-.8 5','刷新','refresh','wrefresh')+'</header>'+
  '<div class="wcurrent"><span class="wtag">当前任务</span><button type="button" data-wf="'+(t?'step:0':'new')+'" title="'+esc(t?.copy.title||'新任务')+'">'+esc(t?.copy.title||'从新任务开始')+'</button>'+
  (t?'<small>本批 '+t.number+' / '+t.total+'</small>':'')+'<em class="'+(hold?'danger':'')+'">'+esc(receiptStatus||status)+'</em><p title="'+esc(hint)+'">'+esc(hint)+'</p>'+
  btn(t?'进入 '+num(no)+' '+steps[no-1][0]+' →':'创建任务 →',t?steps[no-1][1]:'new','accent')+'</div>'+
@@ -199,7 +201,7 @@ function utilities(k){
  if(k==='inventory'){
   const roles=new Map();
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
-  return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('管理素材','warehouse','accent'))
+  return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
  if(k==='help')return modal('十步流水线',title('01–03　建立任务')+note('点板块和平台可切换组合，数字代表可选分支数。确认数量后生成文案与分镜。点任务标题查看批次、暂停或另存。')+title('04–06　制作内容')+note('逐个打开文案、分镜与素材。修改文案会清空本版选材与质检。缺少底图时请到素材仓核实板块目录。')+title('07–08　质检与渲染')+note('打回时选文案、素材或渲染并写明原因。退回渲染后先重新质检。转人工会保留原因。通过质检、渲染和验片后才可交接。')+title('09–10　执行与回传')+note('试运行、仅准备、私密提交为三种意向。先本机试运行，再交接待确认稿，手机操作在原发布台另行确认。回执只显示本稿关联记录。')+note('亮线表示已经走过的阶段，虚线指示可退回的环节。回执缺失或试运行均不代表发布成功。'),btn('知道了','close','accent'))
 }
@@ -210,6 +212,34 @@ function passInfo(){
  const n=t.package?10:stepNo[stage()],next=steps[n-1];
  const body=[[7,'内容质检','核对画面、文案、授权及标记'],[8,'渲染与验片','输出成品后填写验片意见'],[9,'试运行与交接','选择执行意向并人工确认']].map(([i,name,info])=>'<article class="wshot"><b>'+num(i)+'　'+name+'　·　'+(n>i?'已完成':n===i?esc(t.state):'待处理')+'</b>'+note(info)+'</article>').join('');
  modal('通过交接',note('当前进度　'+t.state+'。请按顺序完成检查，交接只会生成待确认稿。')+body,btn('进入 '+num(n)+' '+next[0],next[1],'accent'))
+}
+function issueList(items,empty='没有发现结构性问题，仍需人工实看。'){
+ return items?.length?'<ul class="wissues">'+items.map(x=>'<li class="sev-'+esc(x.severity)+'"><b>'+esc(x.node)+' · '+esc(({block:'需处理',warning:'提醒',manual:'人工实看'})[x.severity]||x.severity)+'</b><span>'+esc(x.message)+'</span></li>').join('')+'</ul>':note(empty)
+}
+function inlineAdvice(kind){
+ const names={copy:'文案建议',storyboard:'分镜建议',quality:'质检建议'},result=agentResult?.[kind];
+ const summary=result?(kind==='quality'?(result.issues.length+' 条建议，不直接改任务'):result.approved?'结构校验通过，仍需人工复核':'发现需处理项，请查看详情'):'只读影子模式，不调用外部模型';
+ return '<section class="wadvice-inline"><span><b>F11 '+names[kind]+'</b><small>'+esc(summary)+'</small></span>'+btn('查看建议','advice:'+kind)+'</section>'
+}
+function adviceCards(){
+ if(!agentResult)return '';
+ const c=agentResult.copy,s=agentResult.storyboard,q=agentResult.quality,copy=c.copy||{};
+ return '<div class="wadvicegrid">'+
+ '<section class="wadvicecard" id="wadvice-copy"><header><b>04 · 文案建议</b><em>'+(c.approved?'结构通过':'需处理')+'</em></header>'+title(copy.title||'文案未通过')+note('梗：'+(copy.meme||'—')+'　反应：'+(copy.reaction_type||'—')+'\n情绪：'+(copy.mood||'—')+'　动作：'+(copy.action||'—')+'　节奏：'+(copy.pace||'—'))+issueList(c.issues)+btn('打开 04 文案','step:1')+'</section>'+
+ '<section class="wadvicecard" id="wadvice-storyboard"><header><b>05 · 分镜建议</b><em>'+(s.approved?'结构通过':'需处理')+'</em></header>'+(s.shots||[]).map(x=>'<article class="wshot"><b>'+esc(x.at)+' s · '+esc(x.text)+'</b>'+note('持续 '+x.seconds+' 秒　'+(x.mood||'')+' '+(x.action||'')+'\n画面需求：'+x.visual_need+'\n声音需求：'+x.audio_need)+'</article>').join('')+issueList(s.issues)+note('具体素材由固定程序从本板块索引匹配，建议区不提供素材路径。')+btn('打开 05 分镜','step:2')+'</section>'+
+ '<section class="wadvicecard" id="wadvice-quality"><header><b>07 · 质检建议</b><em>'+(q.approved?'无阻断项':'有处理项')+'</em></header>'+note('当前底图分级：'+(agentResult.material_review?.base_quality||'未提供')+'。质检只给退回建议，不能通过、发布或改任务。')+issueList(q.issues)+btn('进入 07 人工质检','step:4')+'</section></div>'
+}
+async function showAdvice(focus='copy'){
+ if(!t)return modal('F11 受控建议',note('请先选择一条现有任务。建议功能不会替你创建或修改任务。'),btn('关闭','close','accent'));
+ agentResult=await agentApi('shadow',{board:t.board,platform:t.platform,candidate:t.copy,length:t.length,split:t.split,base_sha:t.layers?.[0]?.sha||'',tags:t.tags||[]});
+ modal('F11 受控建议 · 只读影子',note('本地规则适配器，未调用外部模型。本次写入：任务 0、事件 0、BGM 历史 0；不会自动采用或发布。')+adviceCards(),btn('重新生成建议','advice:'+focus)+btn('关闭','close','accent'),true);
+ const card=$('#wadvice-'+focus);if(card)card.scrollIntoView({block:'start'})
+}
+async function qualityBoard(){
+ const x=await agentApi('material-reviews');
+ const cards=[['approved','可用'],['review','待复核'],['blocked','禁用']].map(([k,n])=>'<section class="wgrade g-'+k+'"><b>'+n+'</b><strong>'+x.counts[k]+'</strong><small>'+esc(x.rules[k])+'</small></section>').join('');
+ const list=x.items.map(z=>'<button type="button" class="wrow wgradeitem" data-wf="reviewitem:'+esc(z.sha)+'"><b>'+esc(z.name)+'</b><small>'+esc(z.role+' / '+(z.scope||'公共素材')+' · '+z.quality_source)+'</small><em>'+esc(z.quality_label)+'</em><span>'+esc(z.review)+'</span></button>').join('');
+ modal('素材质量分级',note('按内容指纹去重，共 '+x.total_unique+' 项；未分级 '+x.unrated+' 项。未分级不等于可用。原始素材不移动、不删除。')+'<div class="wgrades">'+cards+'</div>'+title('已分级清单')+(list||note('尚无分级记录'))+note('点击条目可定位到素材仓；保存分级需人工确认。禁用项会被固定匹配排除，待复核项仅作内部试样并保留质检提示。'),btn('关闭','close','accent'),true)
 }
 function feedback(){
  if(!t)return start();
@@ -226,7 +256,7 @@ function fault(err){
  modal('操作未完成',note(text),btn('刷新','refresh'))
 }
 async function refresh(id){
- state=await api('desk');
+ agentResult=null;state=await api('desk');
  let remembered;
  try{remembered=sessionStorage.getItem('hid.flow.last')}catch{}
  id=[id,remembered].find(key=>state.tasks.some(v=>v.id===key))||state.tasks.find(v=>!['已作废','已暂停'].includes(v.status))?.id||state.tasks[0]?.id;
@@ -276,18 +306,18 @@ function step(k){
  const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);
  const why=field('核对意见或问题原因','reason','','area','maxlength="200"');
  if(k===0)return view(title(c.title)+note(t.folder)+note('批次 '+t.batch+'　任务 '+t.id)+note('状态 '+t.state+'　'+t.reason)+note('本机草稿　'+state.out+'\\草稿\\'+t.id+'.json')+why+group(btn('转人工','manual','',locked),btn('作废任务','cancel','',t.state==='已作废'||!!t.package),btn('另存文案','clone')),btn('查看队列','queue')+btn(t.state==='已暂停'?'恢复':'暂停',t.state==='已暂停'?'resume':'pause','',!!t.package||t.state==='已作废')+btn('新任务','new','accent'));
- if(k===1)return view(field('标题','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段','p0',c.parts[0]),field('第二段','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情景反差'),sel('反应分支','reaction_type',c.reaction_type||'宠物动态',['宠物动态','魔改搞笑']))+group(field('情绪','mood',c.mood),field('动作','action',c.action),field('口播节奏','pace',c.pace))+note('07文案来源：'+(c.source||state.copy_dir)+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'改动文案会更新分镜并清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
- if(k===2)return view(title(c.title)+note('梗：'+c.meme+'　反应：'+c.reaction_type+'　口播：'+c.pace)+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
+ if(k===1)return view(field('标题','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段','p0',c.parts[0]),field('第二段','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情景反差'),sel('反应分支','reaction_type',c.reaction_type||'宠物动态',['宠物动态','魔改搞笑']))+group(field('情绪','mood',c.mood),field('动作','action',c.action),field('口播节奏','pace',c.pace))+inlineAdvice('copy')+note('07文案来源：'+(c.source||state.copy_dir)+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'改动文案会更新分镜并清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
+ if(k===2)return view(title(c.title)+note('梗：'+c.meme+'　反应：'+c.reaction_type+'　口播：'+c.pace)+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+inlineAdvice('storyboard')+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
  if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'梗类型驱动宠物动态或魔改搞笑，再配置情绪配音和热门BGM；所有分支均可自由更换或移除。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材，若缺底图请进入固定七目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
- if(k===4)return view('<div class="wsplit"><section>'+showMedia(!!t.result)+title(c.title)+note(c.parts.join('　'))+note(c.body)+note(t.layers.map(x=>x.role+' '+x.tags+'　'+x.rights).join('\n'))+tracks()+'</section><section>'+title('人工逐项核对')+checks.map((x,i)=>tick(x,'check'+i)).join('')+field('复核人','user')+why+note('通过后可制作内部成片。未取得授权或使用示例资料的稿件无法交接。')+'</section></div>',btn('打回修改','reject','',locked)+btn('转人工','manual','',locked)+btn('确认内部质检','qc','accent',locked||!t.layers.length),true);
+ if(k===4)return view('<div class="wsplit"><section>'+showMedia(!!t.result)+title(c.title)+note(c.parts.join('　'))+note(c.body)+note(t.layers.map(x=>x.role+' '+x.tags+'　'+x.rights).join('\n'))+tracks()+'</section><section>'+inlineAdvice('quality')+title('人工逐项核对')+checks.map((x,i)=>tick(x,'check'+i)).join('')+field('复核人','user')+why+note('通过后可制作内部成片。未取得授权或使用示例资料的稿件无法交接。')+'</section></div>',btn('打回修改','reject','',locked)+btn('转人工','manual','',locked)+btn('确认内部质检','qc','accent',locked||!t.layers.length),true);
  if(k===5)return view('<div class="wsplit"><section>'+showMedia(true)+'</section><section>'+title(c.title)+note(t.reason||t.state)+note(t.result?.path||'完成质检后，按最终时间线渲染到 D 盘。')+(t.result&&!pic?note(t.result.meta.duration+' 秒　'+t.result.meta.tracks+' 路混音　'+(t.result.meta.mean_db??'—')+' dB'):'')+note(t.accept&&['待交接','待确认稿'].includes(t.state)?'已验片，意见　'+t.accept:pic?'请核对成图和标记位置。':'验片时先检查静音画面，再打开声音试听至片尾。')+why+'</section></div>',btn('退回','reject','',locked)+btn('复核素材','step:4')+btn(t.state==='渲染异常'?'重试渲染':'渲染成片','render','accent',!['待渲染','渲染异常'].includes(t.state))+btn('验片通过','accept','accent',t.state!=='待验片'),true);
  const ok=t.state==='待交接';
  view('<div class="wsplit"><section>'+showMedia(true)+note(t.result?.path||'尚未输出成片')+'</section><section>'+title(t.state)+group(sel('目标设备','device',t.device||0,[[0,'未选择'],...state.devices.map(n=>[n,n+' 号机'])]),sel('执行意向','mode',t.mode||'dry',[['dry','试运行'],['prep','仅准备'],['private','正式提交（仅自己可见）']]))+note('此处仅交接到待确认稿。手机提交在原十步发布中单独核对，保留全局暂停、设备与账号校验。视频和双标记尚未开放真机。')+tick('已复核成品、范围、授权，交接待确认稿','confirm')+note(t.dry?'本机试运行通过　'+t.dry:'还未完成本机试运行')+'</section></div>',btn('查看回传','feedback')+btn('本机试运行','dry','',!ok)+(t.package?btn('查看待确认稿','package','accent'):btn('交接待确认稿','handoff','accent',!ok||!t.dry)),true)
 }
 const ops={time:'调整分镜',copy:'修改文案',match:'匹配素材',layers:'编辑图层',qc:'完成质检',render:'渲染',reject:'打回',manual:'转人工',accept:'验片',dry:'本机试运行',handoff:'转入待确认稿',tag:'调整标记',pause:'暂停',resume:'恢复',cancel:'作废'};
-async function warehouse(role='',picking=''){
+async function warehouse(role='',picking='',query=''){
  pick=picking;filter=role;page=0;
- modal(pick?'选择'+(pick==='base'?'本板块底图':'辅助素材'):'D 盘素材仓',group(sel('分类','role',role,pick==='base'?['底图']:pick?aux:[['','全部'],...new Set(state.counts.map(x=>x.role))]),field('文件名、路径、标签或指纹','q','','search'),btn('查找','find'),btn('上一页','prev'),btn('下一页','next'))+'<div class="wsplit"><section id="wresults"></section><section id="winspect"></section></div>',pick?btn('回到图层','step:3'):btn('重新扫描','scan'),true);
+ modal(pick?'选择'+(pick==='base'?'本板块底图':'辅助素材'):'D 盘素材仓',group(sel('分类','role',role,pick==='base'?['底图']:pick?aux:[['','全部'],...new Set(state.counts.map(x=>x.role))]),field('文件名、路径、标签或指纹','q',query,'search'),btn('查找','find'),btn('上一页','prev'),btn('下一页','next'))+'<div class="wsplit"><section id="wresults"></section><section id="winspect"></section></div>',pick?btn('回到图层','step:3'):btn('质量分级','quality')+btn('重新扫描','scan'),true);
  await search()
 }
 async function search(){
@@ -299,8 +329,8 @@ async function search(){
 }
 function inspect(i){
  const z=selected=results.items[i];
- $('#winspect').innerHTML='<section class="wmedia">'+play(z)+'</section>'+note(z.name+'　'+z.kind+'　'+z.duration+' 秒　'+(z.audio?'有声':'无音轨'))+note(z.id+'　'+z.path)+note(z.review||'')+
- (pick?btn('选入当前稿','use','accent'):field('标签，注明动作和情绪','tags',z.tags)+group(sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),field('允许用途，注明平台','usage',z.usage))+field('内部依据索引','proof',z.proof)+tick('已人工核对本次标注或底图归属','confirm')+btn('保存标注','mark')+(z.role==='待分配'?group(sel('分配板块','board',t?.board,state.boards),sel('平台','platform',z.kind==='图片'?'xhs':'dy',Object.entries(ps)),btn('建立底图引用','assign')):z.ref?btn('撤回底图引用','unassign'):''))
+ $('#winspect').innerHTML='<section class="wmedia">'+play(z)+'</section>'+note(z.name+'　'+z.kind+'　'+z.duration+' 秒　'+(z.audio?'有声':'无音轨'))+note(z.id+'　'+z.path)+note('质量分级：'+(z.quality_label||'未分级')+(z.quality_source?'　来源：'+z.quality_source:''))+note(z.review||'')+
+ (pick?btn('选入当前稿','use','accent'):field('标签，注明动作和情绪','tags',z.tags)+group(sel('质量分级','quality',z.quality||'',[['','未分级'],['review','待复核（灰名单）'],['approved','可用（画面）'],['blocked','禁用（黑名单）']]),field('质量复核说明','review',z.review||''))+group(sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),field('允许用途，注明平台','usage',z.usage))+field('内部依据索引','proof',z.proof)+tick('已人工核对本次标注或底图归属','confirm')+btn('保存标注','mark')+(z.role==='待分配'?group(sel('分配板块','board',t?.board,state.boards),sel('平台','platform',z.kind==='图片'?'xhs':'dy',Object.entries(ps)),btn('建立底图引用','assign')):z.ref?btn('撤回底图引用','unassign'):''))
 }
 const nums=('at seconds start volume width').split(' ');
 function layers(){
@@ -335,6 +365,9 @@ async function run(k,v,w){
  if(k==='pass')return passInfo();
  if(k==='feedback'){if(t?.package)await refresh(t.id);return feedback()}
  if(k==='inventory'||k==='help')return utilities(k);
+ if(k==='advice')return showAdvice(v||'copy');
+ if(k==='quality')return qualityBoard();
+ if(k==='reviewitem')return warehouse('','',v);
  if(k==='profile'){
  const x=t.layers[0],info=await api('profiles/'+x.id);
  modal('关联本图已核实人物',note('先在故事工坊的「人物资料」核对艺名、身高、城市和授权，允许用途需注明小红书。保存后会重置本稿样片和质检。')+sel('人物代号','person',info.current,[['','解除关联，回到内部示例'],...info.options])+'<input type="hidden" name="previous" value="'+esc(info.current)+'">'+tick('已核实本次绑定或解除的对象','confirm'),btn('返回','step:3')+btn('确认变更','bind','accent'));return
@@ -365,7 +398,8 @@ async function run(k,v,w){
  }
  if(['find','prev','next'].includes(k)){page=k==='find'?0:Math.min(Math.max(0,Math.ceil(results.total/25)-1),Math.max(0,page+(k==='prev'?-1:1)));return search()}
  if(k==='use'){
-  const x=selected,first=pick==='base',at=first?0:t.split;
+  const x=selected;if(x.quality==='blocked')throw Error('该素材已列入禁用清单，请返回选择其他素材');
+  const first=pick==='base',at=first?0:t.split;
   const layer={id:x.id,at,seconds:first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000,start:0,width:first?540:195,side:first?'中央':'右',volume:x.audio?first?0:x.role==='背景音乐'?16:x.role==='配音'?72:22:0};
   return commit({op:'layers',layers:first?[layer,...t.layers.slice(1)]:[...t.layers,layer]},3)
  }
@@ -383,7 +417,7 @@ async function run(k,v,w){
 async function hit(op){
  if(!op||lock)return;
  const cmd=op.split(':')[0];
- if(unsaved&&['feedback','step','prev','next','find','inspect','close','warehouse','add','basepick','match','reject','manual','new','queue','shuffle'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
+ if(unsaved&&['feedback','step','prev','next','find','inspect','close','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
  lock=true;const err=$('.werror');if(err)err.textContent='处理中…';host.setAttribute('aria-busy','true');
  try{await run(...op.split(':'));if(err?.isConnected&&err.textContent==='处理中…')err.textContent=''}
  catch(e){fault(e)}finally{lock=false;host.removeAttribute('aria-busy')}

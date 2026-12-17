@@ -132,13 +132,17 @@ def photo(t,seq):
     try:
         output=folder/'out.jpg'
         shutil.copyfile(Path(os.environ['SystemRoot'])/'Fonts/simhei.ttf',folder/'font.ttf')
-        filters=["scale='min(iw,1920)':-2"]
+        # A fixed 1080 px canvas keeps marker size consistent across source images.
+        filters=["scale=1080:-2"]
         for i,text in enumerate(t.get('tags',[])):
             x,y=t['coords'][i]
             (folder/f'tag{i}.txt').write_text(text,'utf8')
-            filters.append(f"drawtext=fontfile=font.ttf:textfile=tag{i}.txt:expansion=none:fontsize=34:fontcolor=white:borderw=2:bordercolor=black:box=1:boxcolor=black@0.60:boxborderw=7:x=(w-text_w)*{x:.5f}:y=(h-text_h)*{y:.5f}")
+            # The coordinate is the label centre, matching the editor preview and click position.
+            px=f"max(16\\,min(w-text_w-16\\,w*{x:.5f}-text_w/2))"
+            py=f"max(16\\,min(h-text_h-16\\,h*{y:.5f}-text_h/2))"
+            filters.append(f"drawtext=fontfile=font.ttf:textfile=tag{i}.txt:expansion=none:fontsize=46:fontcolor=white:borderw=2:bordercolor=black:box=1:boxcolor=black@0.68:boxborderw=9:x={px}:y={py}")
         a.ff(['-loglevel','error','-protocol_whitelist','file,pipe','-i',t['layers'][0]['path'],'-frames:v',1,'-vf',','.join(filters),'-q:v',2,output],folder,35)
-        return output,dict(tracks=0,markers=len(t.get('tags',[])),rendered=True)
+        return output,dict(tracks=0,markers=len(t.get('tags',[])),rendered=True,canvas_width=1080,marker_font=46,alignment='center')
     except Exception:tidy(seq);raise
 
 def tidy(seq):
