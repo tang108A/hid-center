@@ -60,6 +60,25 @@ def scripts(board,plat,wb):
             result.append(enrich(dict(title=title[:32],body=body,parts=[one,two],mood=mood[act],action=act,theme=theme,pace='前轻后重' if i%2 else '短停再接',key=f'{i+1}-{j+1}')))
     # Keep the reviewed, line-specific variants as selectable starting points.
     return result
+def xhs_scripts():
+    """Independent Xiaohongshu copy; never reads Douyin business scripts."""
+    rows = [
+        ('光线刚刚好', '窗边的光慢慢移过来', '把这一刻收进今天的图文里', '温和', '点头'),
+        ('今日留白', '给忙碌留一点空白', '也让画面保留自然的呼吸感', '放松', '等待'),
+        ('一页小记录', '翻到今天这一页', '记下一件平凡但值得保留的小事', '温和', '看手机'),
+        ('风经过的时候', '窗帘轻轻动了一下', '画面里多了一点柔软的动态', '放松', '点头'),
+        ('今日份好心情', '先整理好自己的节奏', '再把喜欢的画面分享出来', '欢快', '跳舞'),
+        ('生活里的小发现', '换个角度重新看了一遍', '原来细节也可以这么有趣', '好奇', '寻找'),
+        ('慢慢整理好', '把桌面和思绪一起收好', '最后留下一张干净的照片', '放松', '忙碌'),
+        ('今天的纪念', '没有复杂的情节和承诺', '只记录一个轻松自然的瞬间', '温和', '鼓掌'),
+    ]
+    return [enrich(dict(title=title, body=one + '，' + two + '。', parts=[one, two],
+                        mood=mood, action=action, pace='短停再接', meme='生活切片',
+                        reaction_type='宠物动态', key='xhs-' + str(i + 1),
+                        source='xhs_independent_builtin'))
+            for i, (title, one, two, mood, action) in enumerate(rows)]
+
+
 def timeline(t):
     z=t['copy'];sp=t.get('split',2.3);length=t.get('length',5.5)
     if not 4<=length<=7 or not .9<=sp<=length-.9:fail('片长应为 4 到 7 秒，分段点两侧至少留 0.9 秒')

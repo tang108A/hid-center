@@ -4,10 +4,14 @@ from pathlib import Path
 from fastapi import APIRouter,HTTPException
 from fastapi.responses import FileResponse
 from contextlib import closing
-import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades
+import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades,line_agents as agent_rules
 from story_api import fail,pack,now
 router=APIRouter(prefix='/factory-v6/line')
 mutex=threading.RLock()
+auto_mutex=threading.RLock()
+auto_threads={}
+AUTO_NAMES={2:'发布平台',3:'业务板块',4:'文案生成',5:'分镜时间线',6:'素材匹配',7:'固定程序质检',8:'内部渲染',9:'本机试运行',10:'本地回传'}
+AUTO_RUNNING={2:'平台已确认',3:'业务已确认',4:'文案已生成',5:'分镜已生成',6:'素材匹配中',7:'自动质检中',8:'渲染中',9:'试运行中',10:'回传确认中'}
 def uid():return uuid.uuid4().hex
 def asset_key(slot):return slot['id']
 def read(c,k):
@@ -37,7 +41,7 @@ def marks(t,x):
     t['tags']=m.labels(height,alias,hobby)
     t['coords']=[[.68,.3],[.27,.68]]
 def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0):
-    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0))
+    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
 AUX=['宠物动态','魔改搞笑','表情','动图','贴纸','转场','音效','背景音乐','配音']
 def candidates(c,role,action='',mood=''):
     rows=c.execute("select info from assets where role=? order by json_extract(info,'$.checked') desc,id",(role,)).fetchall()
@@ -192,22 +196,24 @@ def route_input(v):
     board=str(v.get('board','')).strip()
     if plat=='xhs':
         if board:fail('小红书为独立图文流程，不能选择 BGO 或商务 KTV')
-        if not str(v.get('custom','')).strip():fail('小红书请使用自备图文文案，不调用抖音业务话术')
         # 新小红书任务不携带业务选择；BGO/小红书仅是共享03目录的旧索引键。
+        # 文案来自独立图文模板或用户自备内容，绝不读取抖音话术库。
         return 'BGO',plat
     if board not in ('BGO','商务KTV'):fail('抖音请先选择 BGO 或商务 KTV 业务板块')
     return board,plat
 
 def create(c,v):
     board,plat=route_input(v);b.folder(board,plat)
-    qty=int(v['qty'])
+    automatic=bool(v.get('auto'))
+    qty=int(v.get('qty',1))
+    if automatic and qty!=1:fail('三选一自动链每次生成 1 条内部试样')
     if not 1<=qty<=100:fail('数量需为 1 到 100')
     batch=v['token']
     if not re.fullmatch('[a-zA-Z0-9-]{12,64}',batch):fail('请重开新任务窗口')
     old=c.execute('select id from tasks where batch=? order by rowid limit 1',(batch,)).fetchone()
     if old:return read(c,old[0])
     wb=b.meta(c,'wb')
-    options=[] if plat=='xhs' else m.scripts(board,plat,wb)
+    options=m.xhs_scripts() if plat=='xhs' else m.scripts(board,plat,wb)
     if v.get('custom'):
         options=[]
         for line in v['custom'].splitlines():
@@ -217,19 +223,26 @@ def create(c,v):
             a1,a2,a3,a4,a5=cells
             options.append(dict(title=a1,parts=[a2,a3],mood=a4,action=a5,body=a2+'，'+a3+'。',pace='短停再接',key=uid()))
     if len(options)<qty:fail('该板块独立运行，请补足本板块文案或调小数量')
-    if len({tuple(x['parts']) for x in options})!=len(options):fail('同批包含重复文案')
+    if v.get('custom') and len({tuple(x['parts']) for x in options})!=len(options):fail('同批包含重复文案')
+    unique={}
+    for option in options:unique.setdefault(tuple(option['parts']),option)
+    options=list(unique.values())
+    if len(options)<qty:fail('该板块去重后的文案不足，请补足文案或调小数量')
     used=collections.Counter(tuple(json.loads(x[0])['copy']['parts']) for x in c.execute("select info from tasks where json_extract(info,'$.board')=? and json_extract(info,'$.platform')=?",(board,plat)))
     random.shuffle(options);options.sort(key=lambda z:used[tuple(z['parts'])])
     batchrows=[]
     for i,copy in enumerate(options[:qty],1):
         t=new(c,board,plat,copy,i,batch,qty)
         t['repeated']=used[tuple(copy['parts'])]
-        record(c,t,'文案生成','待选素材');batchrows.append(t)
+        if automatic:
+            t['internal_only']=True
+            t['auto']=dict(enabled=True,status='queued',step=1,progress=0,message='路线已选择，准备自动执行 02–10',updated=now(),attempt=1,quality={})
+        record(c,t,'自动任务创建' if automatic else '文案生成','三选一自动内部试样，不对外发布' if automatic else '待选素材');batchrows.append(t)
     for t in batchrows:draftfile(t)
     return batchrows[0]
 def finish(c,t,offline=False):
     review(c,t);seq=uid();photo=t['platform']=='xhs'
-    folder=b.OUT/('内部样片' if offline else '成片')/t['board']
+    folder=b.OUT/('内部样片' if offline else '成片')/(t['board'] if t['platform']=='dy' else '小红书')
     if not b.safe(folder):fail('输出目录异常')
     folder.mkdir(exist_ok=True,parents=True)
     dest=folder/(seq+('.jpg' if photo else '.mp4'))
@@ -247,12 +260,104 @@ def result(t):
     p=Path(t['result']['path'])
     if not p.is_relative_to(b.OUT) or not b.safe(p) or not p.is_file() or a.digest(p)!=t['result']['sha']:fail('成品已移动或指纹改变')
     return p
+def auto_begin(c,t,step):
+    auto=t.get('auto',{})
+    auto.update(status='running',step=step,progress=(step-1)*10,message='正在执行 '+AUTO_NAMES[step],updated=now(),error='')
+    t['state']=AUTO_RUNNING[step]
+    record(c,t,'自动进入'+AUTO_NAMES[step],auto['message']);draftfile(t)
+
+
+def auto_execute(c,t,step):
+    auto=t['auto']
+    if step==2:
+        route_input({'platform':t['platform'],'board':t['board'] if t['platform']=='dy' else ''})
+    elif step==3:
+        expected='xhs_independent' if t['platform']=='xhs' else 'dy_business'
+        if t.get('route')!=expected:fail('任务业务路由不一致，请另建任务')
+    elif step==4:
+        m.checkcopy(t['copy'])
+    elif step==5:
+        t['timeline']=m.timeline(t)
+    elif step==6:
+        clear(t);lookup(c,t)
+        if not t['layers']:fail(t.get('reason') or '缺少本板块底图')
+        roles={x['role'] for x in t['layers']}
+        if t['platform']=='dy' and '配音' not in roles:fail('缺少独立情绪配音，请在 04_配音 补充匹配素材后重试')
+        if t['platform']=='dy' and '背景音乐' not in roles:fail(t.get('bgm_status') or '热门BGM曲库为空，请导入后重试')
+        t['state']='待质检'
+    elif step==7:
+        review(c,t)
+        report=agent_rules.quality_agent(t,require_bgm=t['platform']=='dy')
+        auto['quality']=report
+        if not report['approved']:
+            fail('；'.join(x['message'] for x in report['issues'] if x['severity']=='block'))
+        t['qc']=dict(approved=False,automatic=True,reviewer='固定程序',reason='结构、时长、板块和音轨规则通过；未冒充人工实看或授权核验',at=now(),checks=[])
+    elif step==8:
+        finish(c,t,offline=True);result(t)
+        t['accept']='固定程序已核对输出文件、指纹、尺寸与时长；仍需人工实看实听'
+        t['state']='待交接'
+    elif step==9:
+        result(t);review(c,t)
+        t['mode']='dry';t['device']=0;t['dry']=now()
+    elif step==10:
+        result(t)
+        t['auto_receipt']=dict(state='simulated',mode='dry_run',run_at=now(),device_id=0,run_id='local-auto-'+t['id'],note='本机自动链已完成，未交接手机、未对外发布')
+        t['state']='内部已完成';auto.update(status='awaiting_review',progress=100,message='02–10 自动完成：内部试样与本机回传已就绪，等待人工实看；未发布')
+    if step<10:
+        auto.update(progress=step*10,message=AUTO_NAMES[step]+'已完成，继续下一站')
+    auto['updated']=now()
+    record(c,t,'自动完成'+AUTO_NAMES[step],auto['message']);draftfile(t)
+
+
+def auto_fail(key,step,ex):
+    message=str(getattr(ex,'detail',ex))[:240]
+    try:
+        with mutex,b.lock,b.db() as c:
+            c.execute('begin immediate');t=read(c,key);auto=t.get('auto',{})
+            if t['state'] in ('已暂停','已作废','转人工'):return
+            auto.update(status='blocked',step=step,error=message,message='自动链在 '+AUTO_NAMES.get(step,str(step))+' 停止：'+message,updated=now())
+            t['reason']=message
+            t['state']='渲染异常' if step==8 else '缺辅助素材' if step==6 and re.search('BGM|配音|辅助',message) else '缺底图' if step==6 else '待质检' if step==7 else '自动受阻'
+            record(c,t,'自动链受阻',message);draftfile(t)
+    except Exception:
+        pass
+
+
+def run_auto(key):
+    step=1
+    try:
+        for step in range(2,11):
+            with mutex,b.lock,b.db() as c:
+                c.execute('begin immediate');t=read(c,key)
+                if t['state'] in ('已暂停','已作废','转人工'):return
+                auto_begin(c,t,step)
+            with mutex,b.lock,b.db() as c:
+                c.execute('begin immediate');t=read(c,key)
+                if t['state'] in ('已暂停','已作废','转人工'):return
+                auto_execute(c,t,step)
+    except Exception as ex:auto_fail(key,step,ex)
+
+
+def ensure_auto(key):
+    with auto_mutex:
+        old=auto_threads.get(key)
+        if old and old.is_alive():return
+        worker=threading.Thread(target=run_auto,args=(key,),daemon=True,name='line-auto-'+key[:8])
+        auto_threads[key]=worker;worker.start()
+
+
 def update(c,t,v):
     op=v['op'];reason=str(v.get('reason','')).strip()[:220]
     if t.get('package'):fail('已交接的版本只读，若需修改请另建任务')
     if t['state']=='已作废':fail('作废任务仅供查阅')
     if t['state']=='已暂停' and op not in ('resume','cancel'):fail('任务已暂停')
-    if op in ('copy','time'):
+    if t.get('auto',{}).get('status') in ('queued','running') and op not in ('pause','cancel','manual'):fail('自动链正在运行，可暂停、转人工或作废，不要并发改稿')
+    if op=='auto_retry':
+        if t.get('auto',{}).get('status') not in ('blocked','awaiting_review'):fail('当前自动任务不需要重试')
+        clear(t);t['layers']=[];t['tags']=[];t.pop('auto_receipt',None);t['state']='待匹配'
+        t['auto'].update(status='queued',step=1,progress=0,message='已收到重试请求，将重新核对整条内部生产链',error='',updated=now())
+        t['auto']['attempt']=t['auto'].get('attempt',1)+1;t['reason']=''
+    elif op in ('copy','time'):
         clear(t)
         if op=='copy':
             z={k:str(v[k]).strip() for k in ('title','body','mood','action','pace','meme','reaction_type')}
@@ -296,15 +401,21 @@ def update(c,t,v):
         node=v.get('node','素材')
         if node not in ('文案','素材','渲染'):fail('退回环节无效')
         clear(t);t['state']='转人工' if op=='manual' else '退回'+node;t['reason']=reason
-    elif op=='pause':t['before']=t['state'];t['state']='已暂停'
+        if t.get('auto'):t['auto'].update(status='manual' if op=='manual' else 'blocked',message='已转人工处理' if op=='manual' else '已退回人工修改',updated=now())
+    elif op=='pause':
+        t['before']=t['state'];t['state']='已暂停'
+        if t.get('auto'):t['auto'].update(status='paused',message='自动链已暂停',updated=now())
     elif op=='resume':
         if t['state']!='已暂停':fail('当前未暂停')
         t['state']=t.pop('before')
+        if t.get('auto'):t['auto'].update(status='queued',message='已恢复，将重新校验后继续',updated=now())
     elif op=='cancel':
         if not reason:fail('请填写作废原因')
         t['state']='已作废';t['reason']=reason
+        if t.get('auto'):t['auto'].update(status='cancelled',message='任务已作废',updated=now())
     elif op in ('dry','handoff'):
         if t['state']!='待交接':fail('请先验片')
+        if op=='handoff' and t.get('internal_only'):fail('三选一自动链只生成内部试样；请另存后完成人工实看、授权与发布确认')
         result(t);review(c,t,op=='handoff')
         t['mode']=v.get('mode','dry');t['device']=int(v.get('device') or 0)
         if op=='dry':t['dry']=now();reason='本机试运行通过，未执行手机操作'
@@ -330,7 +441,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261217-U3.2-F12',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
+        return dict(version='20261217-U3.2-F13',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]
@@ -416,6 +527,7 @@ def change(c,v):
 def apply(v:dict):
     if b.state['running']:fail('正在刷新索引，请稍后再操作')
     try:
+        auto_key=None
         if v['op']=='bind':return bind_photo(v)
         with mutex,b.lock,b.db() as c:
             c.execute('begin immediate')
@@ -429,6 +541,9 @@ def apply(v:dict):
                     old=t;t=new(c,t['board'],t['platform'],t['copy'],1,uid(),1)
                     t['parent']=old['id'];record(c,t,'另存改版');draftfile(t)
                 else:update(c,t,v)
-            return dict(id=t['id'],rev=t['rev'],state=t['state'])
+            if t.get('auto',{}).get('enabled') and ((op=='create' and v.get('auto') and t['auto'].get('status')=='queued') or op in ('auto_retry','resume')):auto_key=t['id']
+            result_payload=dict(id=t['id'],rev=t['rev'],state=t['state'])
+        if auto_key:ensure_auto(auto_key)
+        return result_payload
     except (ValueError,TypeError,KeyError,IndexError,AttributeError,OverflowError):fail('请检查输入、图层、路径或重新打开任务')
     except (sqlite3.Error,OSError) as ex:fail('本机文件或数据暂不可用，请检查后重试。'+str(ex)[:160])

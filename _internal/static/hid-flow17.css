@@ -41,7 +41,7 @@
 #w17[aria-busy=true] button{pointer-events:none}
 
 /* Full width production chart. Keep the tools rail independent from stage scale. */
-#hid-line #wboard{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;isolation:isolate;position:relative;min-width:0;grid-template-columns:minmax(0,1fr);padding:0 clamp(10px,1.22vw,24px);background:linear-gradient(135deg,#0c1c3a,#081632 75%);border-color:#335585;border-radius:15px;--blue:#69dcff;--violet:#c5afff;--pink:#ff97c5;--mint:#5debce;--dim:#aec6e8;--wire:#6282b1;--thin:#416da44f}
+#hid-line #wboard{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;isolation:isolate;position:relative;min-width:0;grid-template-columns:minmax(0,1fr);padding:0 clamp(10px,1.22vw,24px);background:linear-gradient(135deg,#0c1c3a,#081632 75%);border-color:#335585;border-radius:15px;--blue:#69dcff;--violet:#c5afff;--pink:#ff97c5;--mint:#5debce;--dim:#aec6e8;--wire:#6282b1;--thin:#416da44f}
 #hid-line #wboard button{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;outline-offset:4px;transition-property:color,background-color,border-color,box-shadow}
 #hid-line #w17 button:focus-visible{outline:2px solid #96e5ff}
 #hid-line #w17 button svg{flex-shrink:0}
@@ -230,3 +230,36 @@
 #wmodal .wmodel label{max-width:680px}
 #wmodal .wmodel button{margin-top:6px}
 @media(max-width:980px){#wmodal .wadvicegrid,#wmodal .wgrades{grid-template-columns:1fr}#wmodal .wadvicecard>header{border-radius:11px 11px 0 0}}
+
+/* F13 three-route automatic production and visible local receipt. */
+#wboard .wauto{display:grid;grid-template-columns:auto minmax(130px,1fr) auto auto;align-items:center;gap:7px 14px;margin-top:8px;padding:8px 12px;border:1px solid #315d83;border-radius:10px;background:linear-gradient(100deg,#102b4b,#14233f);min-height:50px}
+#wboard .wauto-empty{grid-template-columns:auto 1fr auto auto;color:#bcd9ef}
+#wboard .wauto-empty span{font-size:12px}#wboard .wauto-empty small{color:#9fbcd7}
+#wboard .wautotitle{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#wboard .wautotitle em{padding:2px 7px;border-radius:5px;background:#1c4d6b;color:#8fe9ff}
+#wboard .wautotitle strong{font:700 16px Consolas,monospace;color:#8cf5de}
+#wboard .wautobar{height:7px;border-radius:8px;background:#07162d;overflow:hidden;min-width:110px}
+#wboard .wautobar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4eb4ff,#63e4c2);box-shadow:0 0 12px #5de5dc66;transition:width .35s}
+#wboard .wauto p{margin:0;color:#bad3eb;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36vw}
+#wboard .wautosteps{display:flex;gap:3px}
+#wboard .wautosteps span{display:grid;place-items:center;width:23px;height:23px;border:1px solid #3c5b7d;border-radius:5px;color:#789abb;font:10px Consolas,monospace}
+#wboard .wautosteps span.done{color:#8ff3db;border-color:#388e80;background:#17473f}
+#wboard .wautosteps span.now{color:#fff;border-color:#76dfff;background:#2469a5;box-shadow:0 0 9px #5ccfff55}
+#wboard .wautoactions{display:flex;gap:5px}#wboard .wautoactions button{padding:4px 8px;font-size:11px}
+#wboard .wauto.blocked{border-color:#b67a50;background:linear-gradient(100deg,#402c2c,#1b2741)}
+#wboard .wauto.blocked .wautobar i{background:#efad6e}#wboard .wauto.blocked p{color:#ffd09f}
+#wboard .wauto.complete{border-color:#3f9b88;background:linear-gradient(100deg,#103d3c,#142a46)}
+#wmodal .wroutes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+#wmodal .wroute{display:flex!important;flex-direction:column;align-items:flex-start!important;text-align:left;gap:9px!important;min-height:220px;padding:18px!important;border-radius:14px!important;position:relative;overflow:hidden;background:linear-gradient(145deg,#214f7b,#172e54)!important}
+#wmodal .wroute:before{content:'';position:absolute;width:130px;height:130px;border-radius:50%;right:-45px;top:-55px;background:#6cdcff16;box-shadow:0 0 50px #75dfff18}
+#wmodal .wroute.bgo{border-color:#5fa9de!important}#wmodal .wroute.ktv{border-color:#a58adb!important;background:linear-gradient(145deg,#493d75,#202c53)!important}#wmodal .wroute.xhs{border-color:#e18bb5!important;background:linear-gradient(145deg,#633b61,#272b4e)!important}
+#wmodal .wroute>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#b8ecff22;color:#dff8ff;font:700 15px Consolas,monospace}
+#wmodal .wroute b{font-size:18px;color:#fff}#wmodal .wroute p{margin:0;color:#c5ddf2;line-height:1.7;white-space:normal;flex:1}
+#wmodal .wroute small{color:#b8cee5;white-space:normal}#wmodal .wroute em{color:#8fe9ff;margin-top:5px}
+#wmodal .wsafety{padding:12px 14px;border:1px solid #6b704f;border-radius:9px;background:#34372155;color:#e6dfb2;line-height:1.7}
+#wmodal .wautoposter{min-height:280px;border:1px solid #365d83;border-radius:12px;background:radial-gradient(circle at 50% 35%,#285f8b,#0b1c36 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+#wmodal .wautoposter b{font:700 54px Consolas,monospace;color:#9cecff}#wmodal .wautoposter span{color:#c4dcf2;text-align:center;padding:0 20px}
+#wmodal .wautoevent{display:grid;grid-template-columns:145px 1fr;gap:9px;padding:7px 9px;margin:5px 0;border-left:3px solid #3d5b7c;background:#11243e;border-radius:5px}
+#wmodal .wautoevent span{color:#92acc7;font-size:12px}#wmodal .wautoevent.done{border-color:#52c7ad}#wmodal .wautoevent.now{border-color:#75d8ff;background:#183b5c}
+@media(max-width:1200px){#wboard .wauto{grid-template-columns:auto 1fr auto}#wboard .wautosteps{display:none}#wboard .wauto p{max-width:30vw}}
+@media(max-width:850px){#wmodal .wroutes{grid-template-columns:1fr}#wmodal .wroute{min-height:150px}#wboard .wauto{grid-template-columns:1fr auto}#wboard .wautobar,#wboard .wauto p{display:none}}

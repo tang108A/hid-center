@@ -37,8 +37,8 @@ def schema(db):
     db.executescript("""create table assets(id text primary key,path text,sha text,kind text,role text,scope text,info text);
                      create table meta(key text primary key,info text);
                      create table marks(id text primary key,info text);
-                     create table tasks(id text primary key,info text);
-                     create table events(id text,info text);""")
+                     create table tasks(id text primary key,batch text,rev int,status text,info text);
+                     create table events(id text,ts text,action text,info text);""")
 
 
 def insert(db, x):
@@ -196,18 +196,134 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.old_fixed = assets.FIXED.copy()
         self.old_store = assets.STORE
-        for scope, folder in [("BGO/抖音", "bgo"), ("商务KTV/抖音", "ktv")]:
+        self.old_out = assets.OUT
+        self.old_voice = assets.VOICE
+        for scope, folder in [("BGO/抖音", "bgo"), ("商务KTV/抖音", "ktv"), ("BGO/小红书", "xhs")]:
             path = self.root / folder
             path.mkdir()
             assets.FIXED[scope] = path
         assets.STORE = self.root / "store"
         assets.STORE.mkdir()
+        assets.OUT = self.root / "out"
+        assets.OUT.mkdir()
+        assets.VOICE = self.root / "voice"
+        assets.VOICE.mkdir()
 
     def tearDown(self):
         assets.FIXED.clear()
         assets.FIXED.update(self.old_fixed)
         assets.STORE = self.old_store
+        assets.OUT = self.old_out
+        assets.VOICE = self.old_voice
         self.tmp.cleanup()
+
+    def fake_finish(self, c, task, offline=False):
+        folder = assets.OUT / ("内部样片" if offline else "成片") / (task["board"] if task["platform"] == "dy" else "小红书")
+        folder.mkdir(parents=True, exist_ok=True)
+        seq = hashlib.sha256((task["id"] + str(task["rev"])).encode()).hexdigest()
+        dest = folder / (seq + (".jpg" if task["platform"] == "xhs" else ".mp4"))
+        dest.write_bytes(("internal-auto-" + seq).encode())
+        task["result"] = {"id": seq, "path": str(dest),
+                          "sha": hashlib.sha256(dest.read_bytes()).hexdigest(),
+                          "meta": {"duration": task["length"], "tracks": 0, "mean_db": -20},
+                          "internal": offline}
+        task["state"] = "内部待审" if offline else "待验片"
+
+    def create_auto(self, platform="dy", board="BGO"):
+        db_path = assets.STORE / "desk.db"
+        db = sqlite3.connect(db_path)
+        try:
+            db.row_factory = sqlite3.Row
+            schema(db)
+            if platform == "xhs":
+                base = media(assets.FIXED["BGO/小红书"], "photo.jpg", "底图", "BGO/小红书")
+                base["kind"] = "图片"
+                insert(db, base)
+            else:
+                insert(db, media(assets.FIXED[board + "/抖音"], "base.mp4", "底图", board + "/抖音"))
+                insert(db, media(assets.VOICE, "voice.mp3", "配音"))
+            payload = {"platform": platform, "qty": 1, "token": "auto-test-0001", "auto": True}
+            if platform == "dy":
+                payload["board"] = board
+            task = api.create(db, payload)
+            db.commit()
+            return task["id"]
+        finally:
+            db.close()
+
+    def read_task(self, key):
+        db = sqlite3.connect(assets.STORE / "desk.db")
+        try:
+            return json.loads(db.execute("select info from tasks where id=?", (key,)).fetchone()[0])
+        finally:
+            db.close()
+
+    def test_auto_pipeline_reaches_local_receipt_and_keeps_bgm(self):
+        key = self.create_auto()
+        db = sqlite3.connect(assets.STORE / "desk.db")
+        try:
+            insert(db, media(assets.VOICE, "bgm.mp3", "背景音乐"))
+            db.commit()
+        finally:
+            db.close()
+        original_finish = api.finish
+        api.finish = self.fake_finish
+        try:
+            api.run_auto(key)
+            task = self.read_task(key)
+            first_bgm = next(x["sha"] for x in task["layers"] if x["role"] == "背景音乐")
+            self.assertEqual(task["state"], "内部已完成")
+            self.assertEqual(task["auto"]["progress"], 100)
+            self.assertEqual(task["auto"]["status"], "awaiting_review")
+            self.assertTrue(task["result"]["internal"])
+            self.assertTrue(task["internal_only"])
+            self.assertFalse(task["qc"]["approved"])
+            self.assertTrue(task["qc"]["automatic"])
+            self.assertEqual(task["auto_receipt"]["state"], "simulated")
+            self.assertNotIn("package", task)
+            db = sqlite3.connect(assets.STORE / "desk.db")
+            try:
+                with db:
+                    api.update(db, task, {"op": "auto_retry"})
+            finally:
+                db.close()
+            api.run_auto(key)
+            task = self.read_task(key)
+            second_bgm = next(x["sha"] for x in task["layers"] if x["role"] == "背景音乐")
+            self.assertEqual(first_bgm, second_bgm)
+            self.assertEqual(task["auto"]["attempt"], 2)
+            self.assertEqual(task["layers"][0]["volume"], 0)
+        finally:
+            api.finish = original_finish
+
+    def test_auto_pipeline_blocks_missing_bgm_at_matching(self):
+        key = self.create_auto()
+        api.run_auto(key)
+        task = self.read_task(key)
+        self.assertEqual(task["state"], "缺辅助素材")
+        self.assertEqual(task["auto"]["status"], "blocked")
+        self.assertEqual(task["auto"]["step"], 6)
+        self.assertIn("BGM", task["reason"])
+        self.assertNotIn("result", task)
+        self.assertNotIn("auto_receipt", task)
+
+    def test_xhs_auto_uses_independent_copy_and_finishes_internally(self):
+        key = self.create_auto("xhs")
+        original_finish, original_people = api.finish, api.people
+        api.finish = self.fake_finish
+        api.people = lambda x: (None, False)
+        try:
+            api.run_auto(key)
+            task = self.read_task(key)
+            self.assertEqual(task["state"], "内部已完成")
+            self.assertEqual(task["route"], "xhs_independent")
+            self.assertEqual(task["copy"]["source"], "xhs_independent_builtin")
+            self.assertEqual(len(task["layers"]), 1)
+            self.assertTrue(task["example"])
+            self.assertNotIn("package", task)
+        finally:
+            api.finish = original_finish
+            api.people = original_people
 
     def test_short_base_and_cross_board_are_excluded(self):
         with sqlite3.connect(":memory:") as db:
@@ -243,10 +359,10 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.assertEqual(api.route_input({"platform": "dy", "board": "BGO"}), ("BGO", "dy"))
         self.assertEqual(api.route_input({"platform": "dy", "board": "商务KTV"}), ("商务KTV", "dy"))
         custom = "图文测试|第一段|第二段|温和|点头"
-        board, plat = api.route_input({"platform": "xhs", "custom": custom})
+        board, plat = api.route_input({"platform": "xhs"})
         self.assertEqual((board, plat), ("BGO", "xhs"))  # 共享03目录的旧索引键，不是业务选择。
         for payload in ({"platform": "dy"}, {"platform": "xhs", "board": "BGO", "custom": custom},
-                        {"platform": "xhs", "custom": ""}, {"platform": "", "board": "BGO"}):
+                        {"platform": "", "board": "BGO"}):
             with self.subTest(payload=payload), self.assertRaises(Exception):
                 api.route_input(payload)
 
