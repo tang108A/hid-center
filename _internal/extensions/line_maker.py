@@ -1,6 +1,6 @@
 """Three deterministic passes: script, shot plan and checks. Never sends media."""
 from pathlib import Path
-import re,random,uuid,hashlib,os,shutil,json
+import re,random,uuid,hashlib,os,shutil,json,subprocess
 import line_assets as b
 import story_api as a
 from story_api import fail,pack,now,ff,probe,safe_text,digest
@@ -28,19 +28,27 @@ seeds={
 收尾的清单|客人离开包房以后|队长又巡了一圈|我在角落里发现一把伞|最后一首还在脑海里转|同事把遗落的围巾收好|我把话筒放回了原位|点歌屏终于清空了|终于可以坐下来喝口水|桌面一点点空了下来|我又核对了一遍清单|最后一束灯光熄了|松口气"""}
 mood={'跳舞':'欢快','等待':'紧张','寻找':'着急','探头':'好奇','松口气':'放松','鼓掌':'欣喜','看手机':'疑惑','惊讶':'意外','忙碌':'着急','张望':'好奇','点头':'认同'}
 memes={'跳舞':'反差踩点','等待':'嘴硬等待','寻找':'转身忘物','探头':'好奇偷看','松口气':'收工反转','鼓掌':'捧场反差','看手机':'消息反转','惊讶':'突发反转','忙碌':'忙中出错','张望':'好奇回头','点头':'新人反差'}
+LEGACY_EMOTIONS={
+    '跳舞':'手舞足蹈','鼓掌':'笑-憋笑-吃瓜','松口气':'笑-憋笑-吃瓜','点头':'笑-憋笑-吃瓜',
+    '等待':'无语-呆滞-破防','寻找':'无语-呆滞-破防','探头':'无语-呆滞-破防','看手机':'无语-呆滞-破防',
+    '惊讶':'无语-呆滞-破防','忙碌':'无语-呆滞-破防','张望':'无语-呆滞-破防',
+}
 def enrich(z):
-    z.setdefault('meme',memes.get(z.get('action',''),'情景反差'))
-    z.setdefault('reaction_type','宠物动态' if z.get('action') in ('跳舞','等待','看手机','松口气','点头') else '魔改搞笑')
+    z['action']=LEGACY_EMOTIONS.get(z.get('action',''),z.get('action',''))
+    z.setdefault('meme','情绪反差')
+    z['reaction_type']='通用绿幕'
     z.setdefault('pace','短停再接')
     return z
 
 def external_scripts(board,plat):
     result=[]
-    if not b.COPY.is_dir():return result
-    for p in sorted(b.COPY.glob('*.txt')):
-        is_ktv='KTV' in p.name.upper() or '商务' in p.name
-        if (board=='商务KTV')!=is_ktv:continue
-        for line in p.read_text('utf8').splitlines():
+    folder=b.COPY.get(board)
+    if not folder or not folder.is_dir():return result
+    paths=sorted(folder.glob('*_四情绪话术_*.txt'))
+    if not paths:
+        paths=[p for p in sorted(folder.glob('*.txt')) if (board=='商务KTV')==('KTV' in p.name.upper() or '商务' in p.name)]
+    for p in paths:
+        for line in p.read_text('utf-8-sig').splitlines():
             cells=[x.strip() for x in line.split('|')]
             if len(cells)==4:one,two,emotion,act=cells;title=board+'｜'+two
             elif len(cells)==5:title,one,two,emotion,act=cells
@@ -51,6 +59,7 @@ def external_scripts(board,plat):
 
 def scripts(board,plat,wb):
     result=external_scripts(board,plat)
+    if result:return result
     for i,line in enumerate(seeds.get(board,'').splitlines()):
         theme,one,*ends,act=line.split('|')
         assert len(ends)==10,(i,len(ends))
@@ -74,7 +83,7 @@ def xhs_scripts():
     ]
     return [enrich(dict(title=title, body=one + '，' + two + '。', parts=[one, two],
                         mood=mood, action=action, pace='短停再接', meme='生活切片',
-                        reaction_type='宠物动态', key='xhs-' + str(i + 1),
+                        reaction_type='通用绿幕', key='xhs-' + str(i + 1),
                         source='xhs_independent_builtin'))
             for i, (title, one, two, mood, action) in enumerate(rows)]
 
@@ -82,11 +91,11 @@ def xhs_scripts():
 def timeline(t):
     z=t['copy'];sp=t.get('split',2.3);length=t.get('length',5.5)
     if not 4<=length<=7 or not .9<=sp<=length-.9:fail('片长应为 4 到 7 秒，分段点两侧至少留 0.9 秒')
-    return [dict(at=0,seconds=round(sp-.18,2),pause=.18,mood='铺垫',text=z['parts'][0],emphasis=z['parts'][0][-4:],need=t['board']+'底图',position='下方',audio_need='底图原声静音'),dict(at=sp,seconds=round(length-sp,2),pause=0,mood=z['mood'],text=z['parts'][1],emphasis=z['parts'][1][-4:],need=z.get('reaction_type','宠物动态')+' '+z['action']+'反应',position='下方',audio_need=z['mood']+'情绪配音＋自动热门BGM',meme=z.get('meme','情景反差'))]
+    return [dict(at=0,seconds=round(sp-.18,2),pause=.18,mood='铺垫',text=z['parts'][0],emphasis=z['parts'][0][-4:],need=t['board']+'底图',position='下方',audio_need='底图原声强制静音'),dict(at=sp,seconds=round(length-sp,2),pause=0,mood=z['mood'],text=z['parts'][1],emphasis=z['parts'][1][-4:],need='通用绿幕／'+z['action'],position='下方',audio_need='仅保留绿幕自带音效，不配BGM或独立配音',meme=z.get('meme','情绪反差'))]
 def checkcopy(z):
     enrich(z)
     if any(not isinstance(z.get(k),str) or not z[k].strip() or len(z[k])>n for k,n in dict(title=32,body=480,mood=12,action=14,pace=22,meme=20,reaction_type=12).items()):fail('标题、正文、梗类型、情绪、动作或节奏为空或过长')
-    if z['reaction_type'] not in ('宠物动态','魔改搞笑'):fail('反应分支仅支持宠物动态或魔改搞笑')
+    if z['reaction_type']!='通用绿幕' or z['action'] not in b.EMOTIONS:fail('绿幕情绪仅支持：'+'、'.join(b.EMOTIONS))
     if len(z['parts'])!=2 or any(not isinstance(x,str) or not x.strip() or len(x)>16 or '\n' in x for x in z['parts']):fail('分镜需两段文字，每段 1 至 16 字')
     s=' '.join([z['title'],z['body'],*z['parts']])
     safe_text(s,{})
@@ -97,6 +106,41 @@ def labels(height='',alias='',hobby=''):
     safe_text(alias+hobby,{})
     return ['身高 '+height+' '+alias]+([random.choice(['爱好 ','兴趣 '])+hobby] if hobby else [])
 def end(t,z):return min(t['length'],round(z['at']+z['seconds'],3))
+def subject_bounds(data,side=96):
+    """Return a padded subject box in normalized coordinates from RGB green-screen frames."""
+    size=side*side*3;boxes=[]
+    for offset in range(0,len(data)-size+1,size):
+        frame=data[offset:offset+size];xs=[];ys=[]
+        for p in range(0,size,3):
+            r,g,bl=frame[p:p+3]
+            green=g>50 and g>r*1.22 and g>bl*1.22 and g-max(r,bl)>20
+            if not green and max(r,g,bl)>24:
+                pixel=p//3;xs.append(pixel%side);ys.append(pixel//side)
+        if len(xs)>=12:boxes.append((min(xs),min(ys),max(xs),max(ys)))
+    if not boxes:return None
+    left=min(x[0] for x in boxes);top=min(x[1] for x in boxes)
+    right=max(x[2] for x in boxes);bottom=max(x[3] for x in boxes)
+    pad_x=max(2,round((right-left+1)*.12));pad_y=max(2,round((bottom-top+1)*.10))
+    left=max(0,left-pad_x);top=max(0,top-pad_y);right=min(side-1,right+pad_x);bottom=min(side-1,bottom+pad_y)
+    return tuple(round(v,5) for v in (left/side,top/side,(right-left+1)/side,(bottom-top+1)/side))
+CROP_CACHE={}
+def green_subject_crop(path):
+    """Analyze three actual frames; rendering falls back to the full frame on any failure."""
+    try:
+        st=path.stat();key=(str(path),st.st_size,st.st_mtime_ns)
+        if key in CROP_CACHE:return CROP_CACHE[key]
+        duration=float(probe(path).get('duration') or 0);side=96;frames=[]
+        for at in (0,max(0,duration*.5),max(0,duration-.08)):
+            run=subprocess.run([str(a.FF),'-nostdin','-hide_banner','-loglevel','error','-ss',f'{at:.3f}',
+                                '-i',str(path),'-frames:v','1','-vf',f'scale={side}:{side}',
+                                '-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True,timeout=15,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+            if run.returncode==0 and len(run.stdout)>=side*side*3:frames.append(run.stdout[:side*side*3])
+        result=subject_bounds(b''.join(frames),side) if frames else None
+        CROP_CACHE[key]=result
+        return result
+    except Exception:
+        return None
 def render(t,seq):
     # Each input is read once. No stream_loop, no frozen reaction at the end.
     folder=b.OUT/'临时'/seq
@@ -104,7 +148,7 @@ def render(t,seq):
     folder.mkdir(parents=True)
     try:
         output=folder/'out.mp4'
-        args=['-loglevel','error'];fx=[];voices=[];v='main';draw=[]
+        args=['-loglevel','error'];fx=[];voices=[];v='main';draw=[];crops=[]
         for i,z in enumerate(t['layers']):
             suffix=Path(z['path']).suffix.lower()
             if suffix in ('.png','.webp','.jpg','.jpeg'):args+=['-loop',1,'-framerate',25]
@@ -112,13 +156,15 @@ def render(t,seq):
             args+=['-ss',z['start'],'-t',z['seconds'],'-protocol_whitelist','file,pipe','-i',z['path']]
             at=z['at'];until=end(t,z);role=z['role']
             if not i:
-                fx+=['[0:v]setpts=PTS-STARTPTS,fps=25,split=2[b][f]','[b]scale=540:960:force_original_aspect_ratio=increase,crop=540:960,gblur=sigma=18,eq=brightness=-0.25[bg]','[f]scale=540:960:force_original_aspect_ratio=decrease[fg]','[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1[main]']
-            elif role not in ('音效','背景音乐','配音'):
+                fx+=['[0:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,split=2[b][f]','[b]scale=540:960:force_original_aspect_ratio=increase,crop=540:960,gblur=sigma=18,eq=brightness=-0.25[bg]','[f]scale=540:960:force_original_aspect_ratio=decrease[fg]','[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1[main]']
+            else:
                 scale=z['width']
-                key=',chromakey=0x00FF00:0.18:0.08' if z['green'] else ''
+                key=',chromakey=0x00FF00:0.22:0.08,despill=type=green' if z['green'] else ''
                 x='22' if z['side']=='左' else 'W-w-22' if z['side']=='右' else '(W-w)/2'
-                y=112 if role!='转场' else 425
-                fx+=[f'[{i}:v]setpts=PTS-STARTPTS,fps=25,scale={scale}:230:force_original_aspect_ratio=decrease,format=yuva420p{key},setpts=PTS+{at}/TB[r{i}]',
+                y=210 if role=='绿幕' else 112 if role!='转场' else 425
+                bounds=green_subject_crop(Path(z['path'])) if role=='绿幕' else None;crops.append(bounds)
+                cut=f'crop=iw*{bounds[2]}:ih*{bounds[3]}:iw*{bounds[0]}:ih*{bounds[1]},' if bounds else ''
+                fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}fps=25,scale={scale}:320:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},setpts=PTS+{at}/TB[r{i}]',
                     f"[{v}][r{i}]overlay={x}:{y}:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[m{i}]"]
                 v='m'+str(i)
                 if z['label']:
@@ -126,9 +172,13 @@ def render(t,seq):
                     pos='32' if z['side']=='左' else 'w-tw-32' if z['side']=='右' else '(w-tw)/2'
                     draw.append(f"drawtext=fontfile=font.ttf:textfile=actor{i}.txt:expansion=none:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=5:x={pos}:y=350:enable='between(t,{at},{until})'")
             if z['volume'] and z['audio']:
-                fx.append(f"[{i}:a:0]aresample=44100,asetpts=PTS-STARTPTS,atrim=duration={z['seconds']},volume={z['volume']/100:.3f},afade=t=in:d=0.14,afade=t=out:st={max(.01,z['seconds']-.15):.3f}:d=.14,adelay={round(at*1000)}:all=1,apad,atrim=duration={t['length']}[s{i}]".replace('d=.14','d=0.14'))
+                fx.append(f"[{i}:a:0]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,aresample=44100,asetpts=PTS-STARTPTS,atrim=duration={z['seconds']},volume={z['volume']/100:.3f},afade=t=in:d=0.14,afade=t=out:st={max(.01,z['seconds']-.15):.3f}:d=.14,adelay={round(at*1000)}:all=1,apad,atrim=duration={t['length']}[s{i}]".replace('d=.14','d=0.14'))
                 voices.append(f'[s{i}]')
         shutil.copyfile(Path(os.environ['SystemRoot'])/'Fonts/simhei.ttf',folder/'font.ttf')
+        if t['platform']=='dy':
+            (folder/'title.txt').write_text(t['copy']['title'],'utf8')
+            title_size=max(17,min(26,int(460/max(8,len(t['copy']['title'])))))
+            draw.append(f"drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize={title_size}:fontcolor=white:borderw=2:bordercolor=black:box=1:boxcolor=black@0.48:boxborderw=7:x=(w-tw)/2:y=38")
         for j,x in enumerate(t['timeline']):
             (folder/f'cap{j}.txt').write_text(x['text'],'utf8')
             color=['white','0xFFE47C'][j]
@@ -137,11 +187,11 @@ def render(t,seq):
         fx+=['['+v+']'+','.join(draw)+',format=yuv420p[video]']
         if voices:fx+=[''.join(voices)+f'amix=inputs={len(voices)}:duration=longest:normalize=0,alimiter=limit=0.9[sound]']
         else:fx+=[f"anullsrc=r=44100:cl=stereo,atrim=duration={t['length']}[sound]"]
-        ff(args+['-filter_complex_threads',2,'-filter_complex',';'.join(fx),'-map','[video]','-map','[sound]','-t',t['length'],'-c:v','libx264','-crf',19,'-preset','veryfast','-threads',3,'-c:a','aac','-b:a','128k','-movflags','+faststart',output],folder,110)
+        ff(args+['-filter_complex_threads',2,'-filter_complex',';'.join(fx),'-map','[video]','-map','[sound]','-t',t['length'],'-c:v','libx264','-pix_fmt','yuv420p','-crf',19,'-preset','veryfast','-threads',3,'-c:a','aac','-b:a','128k','-movflags','+faststart',output],folder,110)
         meta=probe(output)
         if (meta['w'],meta['h'])!=(540,960) or abs(meta['duration']-t['length'])>.16:fail('输出尺寸或时长异常')
         import studio_v9
-        meta.update(tracks=len(voices),mean_db=studio_v9.level(output))
+        meta.update(tracks=len(voices),mean_db=studio_v9.level(output),green_crops=crops)
         return output,meta
     except Exception:tidy(seq);raise
 def photo(t,seq):
@@ -169,5 +219,5 @@ def tidy(seq):
     p=b.OUT/'临时'/seq
     if b.safe(p) and p.exists() and p.resolve().parent==b.OUT/'临时':
         for f in p.iterdir():
-            if f.is_file() and re.fullmatch(r'(?:(?:actor|cap|tag)\d+\.txt|font\.ttf|out\.(?:mp4|jpg))',f.name):f.unlink(missing_ok=True)
+            if f.is_file() and re.fullmatch(r'(?:(?:actor|cap|tag)\d+\.txt|title\.txt|font\.ttf|out\.(?:mp4|jpg))',f.name):f.unlink(missing_ok=True)
         if not any(p.iterdir()):p.rmdir()

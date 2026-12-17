@@ -11,21 +11,35 @@ BASE=ROOT/'06_板块底图'
 WORK=ROOT/'07_解压工作区'
 AUX=ROOT/'08_动态与声音'
 OUT=ROOT/'09_流水线输出'
-DESK=Path.home()/'Desktop'
+SOURCE=Path(r'D:\霖哥内容工厂素材库')
 FIXED={
-    'BGO/抖音':DESK/'01_BGO酒吧素材',
-    '商务KTV/抖音':DESK/'02_KTV包厢素材',
-    'BGO/小红书':DESK/'03_小红书素材',
-    '商务KTV/小红书':DESK/'03_小红书素材',
+    'BGO/抖音':SOURCE/'1抖音酒吧BGO底素材',
+    '商务KTV/抖音':SOURCE/'2抖音商务ktv包房底素材',
+    'BGO/小红书':SOURCE/'3小红书原素材',
+    '商务KTV/小红书':SOURCE/'3小红书原素材',
 }
-VOICE=DESK/'04_配音'
-PET=DESK/'05_宠物动态'
-MEME=DESK/'06_魔改搞笑'
-COPY=DESK/'07_文案'
+GREEN=SOURCE/'供给抖音通用绿幕素材'
+PET_SOURCE=SOURCE/'动态绿幕带音效宠物素材'
+MIX_SOURCE=SOURCE/'动态绿幕带音效混素材'
+COPY={
+    'BGO':SOURCE/'4抖音BGO话术库文案',
+    '商务KTV':SOURCE/'5抖音商务商务ktv话术文案',
+}
+EMOTIONS=('笑-憋笑-吃瓜','哭-委屈-难受','无语-呆滞-破防','手舞足蹈')
+EMOTION_PREFIX={'笑-憋笑-吃瓜':'1','哭-委屈-难受':'2 ','无语-呆滞-破防':'3','手舞足蹈':'4'}
+def emotion_folders():
+    result={}
+    if GREEN.is_dir():
+        for emotion in EMOTIONS:
+            expected=EMOTION_PREFIX[emotion]+emotion
+            found=next((p for p in GREEN.iterdir() if p.is_dir() and p.name.strip()==expected),None)
+            if found is not None:result[emotion]=found
+    return result
+EMOTION_DIRS=emotion_folders()
 PLAT={'dy':'抖音','xhs':'小红书'}
-KINDS={'.gif':'动图','.jpg':'图片','.jpeg':'图片','.webp':'图片','.png':'图片','.mp4':'视频','.mov':'视频','.m4v':'视频','.mkv':'视频','.wav':'音频','.mp3':'音频','.m4a':'音频','.aac':'音频','.flac':'音频','.ogg':'音频','.heic':'待转换','.zip':'压缩包','.rar':'压缩包','.7z':'压缩包','.livp':'实况包'}
+KINDS={'.gif':'动图','.jpg':'图片','.jpeg':'图片','.webp':'图片','.png':'图片','.mp4':'视频','.mov':'视频','.m4v':'视频','.mkv':'视频','.webm':'视频','.wav':'音频','.mp3':'音频','.m4a':'音频','.aac':'音频','.flac':'音频','.ogg':'音频','.heic':'待转换','.zip':'压缩包','.rar':'压缩包','.7z':'压缩包','.livp':'实况包'}
 def safe(p):
-    allowed=p.is_relative_to(ROOT) or p.is_relative_to(OUT) or any(p.is_relative_to(x) for x in set(FIXED.values())|{VOICE,PET,MEME,COPY})
+    allowed=p.is_relative_to(ROOT) or p.is_relative_to(OUT) or any(p.is_relative_to(x) for x in set(FIXED.values())|set(COPY.values())|{GREEN})
     return allowed and p.resolve()==p and not p.is_symlink() and not p.is_junction()
 def boards():
     return [x for x in ('BGO','商务KTV') if FIXED[x+'/抖音'].is_dir() and safe(FIXED[x+'/抖音'])]
@@ -83,19 +97,14 @@ def info(p):
     return z
 def role(p,k):
     if k in ['压缩包','实况包','待转换']:return k,''
+    for emotion,root in EMOTION_DIRS.items():
+        if p.is_relative_to(root):return ('绿幕' if k=='视频' else '待分配'),emotion if k=='视频' else ''
     for scope,root in FIXED.items():
         if p.is_relative_to(root):
             if scope.endswith('/抖音') and k in ('图片','动图','视频'):return '底图',scope
             if scope.endswith('/小红书') and k=='图片':return '底图',scope
             return '待分配',''
-    if p.is_relative_to(VOICE):
-        if k!='音频':return '待分配',''
-        return ('背景音乐' if p.is_relative_to(VOICE/'热门BGM') else '配音'),''
-    if p.is_relative_to(PET):return ('宠物动态' if k in ('视频','动图','图片') else '待分配'),''
-    if p.is_relative_to(MEME):
-        if k in ('视频','动图','图片'):return '魔改搞笑',''
-        if k=='音频':return '音效',''
-        return '待分配',''
+    if p.is_relative_to(PET_SOURCE) or p.is_relative_to(MIX_SOURCE):return '绿幕来源',''
     key=p.relative_to(ROOT).parts
     if p.is_relative_to(BASE):
         if len(key)>3 and key[2] in PLAT.values() and k in ('图片','视频'):return '底图',key[1]+'/'+key[2]
@@ -105,7 +114,6 @@ def role(p,k):
     if key[0] in a.PATHS[1::2] or key[0]=='解压包测试' or '实况照片' in key:return '待分配',''
     if k=='音频':return '音效',''
     if '转场' in ''.join(key[3:-1] if p.is_relative_to(WORK) else key[:-1]) and k=='视频':return '转场',''
-    if key[0].startswith('5抖音'):return '配音',''
     if '搞笑对话素材' in key or '搞笑朋友圈素材' in key:return '片段候选',''
     if k=='图片':return ('贴纸' if p.is_relative_to(WORK) else '待分类'),''
     if k=='动图':return '动图',''
@@ -136,7 +144,7 @@ def scan():
             marks={k:json.loads(t) for k,t in c.execute('select id,info from marks')}
         tags=legacy()
         paths=[];refs=[];walked=set()
-        for source in [ROOT,*set(FIXED.values()),VOICE,PET,MEME]:
+        for source in [ROOT,*set(FIXED.values()),GREEN]:
             if not source.is_dir() or not safe(source):continue
             for root,dirs,files in os.walk(source):
                 par=Path(root)
@@ -157,7 +165,8 @@ def scan():
             if r.get('sha')!=z['sha']:r={}
             custom=marks.get(z['id'],{})
             if custom.get('sha')!=z['sha']:custom={}
-            z.update(role=use,scope=scope,tags=custom.get('tags') or r.get('tags') or ' '.join([t.get('scene',''),t.get('mood',''),inferred_tags(p)]).strip(),rights=custom.get('rights') or r.get('rights') or t.get('rights','待核对'),proof=custom.get('proof',''),usage=custom.get('usage',''),checked=bool(custom.get('checked') if custom else r.get('checked')),labelRev=custom.get('labelRev',0),review=r.get('note',''),fixed=any(p.is_relative_to(x) for x in set(FIXED.values())|{VOICE,PET,MEME}))
+            default_tags=' '.join([scope if use=='绿幕' else '',t.get('scene',''),t.get('mood',''),inferred_tags(p)]).strip()
+            z.update(role=use,scope=scope,tags=custom.get('tags') or r.get('tags') or default_tags,rights=custom.get('rights') or r.get('rights') or t.get('rights','仅内部' if use=='绿幕' else '待核对'),proof=custom.get('proof',''),usage=custom.get('usage',''),checked=bool(custom.get('checked') if custom else r.get('checked')),labelRev=custom.get('labelRev',0),quality=custom.get('quality',''),review=custom.get('review') or r.get('note',''),fixed=any(p.is_relative_to(x) for x in set(FIXED.values())|{GREEN}))
             return z
         items={}
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:

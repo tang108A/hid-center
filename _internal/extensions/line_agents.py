@@ -2,11 +2,11 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261217-U3.2-F12"
+VERSION = "20261218-U3.2-F15"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
-REACTIONS = ("宠物动态", "魔改搞笑")
-AUX = ("宠物动态", "魔改搞笑", "表情", "动图", "贴纸", "转场", "音效", "背景音乐", "配音")
+EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")
+AUX = ("绿幕",)
 LIMITS = {"title": 32, "body": 480, "mood": 12, "action": 14, "pace": 22, "meme": 20, "reaction_type": 12}
 FORBIDDEN = re.compile(r"(?:稳赚|承诺收益|全网第一|必火|包过|百分百|绝对有效|[。？！、，]{3,}|加我|联系方式|评论.{0,4}联系|https?://)")
 
@@ -47,8 +47,8 @@ def _copy(board, platform, candidate):
                 issues.append(problem("COPY_PARTS", "文案", "每段分镜须为 1 至 16 字且不含换行"))
             clean.append(value)
         parts = clean
-    if z.get("reaction_type") not in REACTIONS:
-        issues.append(problem("REACTION_INVALID", "文案", "反应分支仅支持宠物动态或魔改搞笑"))
+    if z.get("reaction_type") != "通用绿幕" or z.get("action") not in EMOTIONS:
+        issues.append(problem("REACTION_INVALID", "文案", "反应类型须为通用绿幕，action 须为四类情绪之一"))
     if FORBIDDEN.search(" ".join([z.get("title", ""), z.get("body", ""), *parts])):
         issues.append(problem("COPY_UNSAFE", "文案", "文案含联系方式、过度承诺或异常标点"))
     z["parts"] = parts
@@ -78,13 +78,13 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
              "mood": "铺垫", "visual_need": board + "底图", "audio_need": "底图原声静音"},
             {"seq": 2, "at": split, "seconds": round(length - split, 2), "text": z["parts"][1],
              "mood": z["mood"], "action": z["action"], "reaction_type": z["reaction_type"],
-             "visual_need": z["reaction_type"] + " " + z["action"] + " " + z["mood"],
-             "audio_need": z["mood"] + "情绪配音＋本地热门BGM"}
+             "visual_need": "通用绿幕／" + z["action"] + "／" + z["mood"],
+             "audio_need": "底图静音，仅保留绿幕自带音效"}
         ]
     result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
                       fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
                                      "index_only": True, "allow_cross_board": False,
-                                     "allowed_reactions": list(REACTIONS)})
+                                     "allowed_emotions": list(EMOTIONS)})
     validation = validate_storyboard_plan(result)
     result["issues"].extend(validation["issues"])
     result["approved"] = not any(x["severity"] == "block" for x in result["issues"])
@@ -129,7 +129,7 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
     result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
                       fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
                                      "index_only": True, "allow_cross_board": False,
-                                     "allowed_reactions": list(REACTIONS)})
+                                     "allowed_emotions": list(EMOTIONS)})
     result["mode"], result["external_model"] = "model_shadow", True
     raw_validation = validate_storyboard_plan({"shots": raw})
     result["issues"].extend(x for x in raw_validation["issues"] if x["code"] == "AGENT_ASSET_IDENTITY")
@@ -146,9 +146,9 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
     return result
 
 
-def model_quality_agent(task, report, require_bgm=False):
+def model_quality_agent(task, report):
     """Model findings are additive; deterministic safety findings can never be removed."""
-    baseline = quality_agent(task, require_bgm)
+    baseline = quality_agent(task)
     issues = list(baseline["issues"])
     raw = report.get("issues") if isinstance(report, dict) else None
     if not isinstance(raw, list) or len(raw) > 20:
@@ -213,7 +213,7 @@ def validate_storyboard_plan(plan):
     return {"issues": issues}
 
 
-def quality_agent(task, require_bgm=False):
+def quality_agent(task):
     task = task if isinstance(task, dict) else {}
     board, platform = task.get("board"), task.get("platform")
     z, issues = _copy(board, platform, task.get("copy"))
@@ -242,10 +242,13 @@ def quality_agent(task, require_bgm=False):
             issues.append(problem("DUPLICATE_MEDIA", "素材", "同一文件不能重复叠加"))
         if sha:
             seen.add(sha)
-        if layer.get("role") in REACTIONS and layer.get("checked"):
-            tags = layer.get("tags", "")
-            if z.get("action") and z["action"] not in tags:
-                issues.append(problem("REACTION_ACTION", "素材", "已核定反应素材的动作与文案不一致"))
+        if layer.get("role") == "绿幕":
+            if layer.get("scope") != z.get("action"):
+                issues.append(problem("REACTION_ACTION", "素材", "绿幕情绪分类与文案标签不一致"))
+            try:volume = float(layer.get("volume", 0))
+            except (TypeError, ValueError, OverflowError):volume = 0
+            if layer.get("kind") != "视频" or not layer.get("audio") or volume <= 0:
+                issues.append(problem("GREEN_AUDIO", "渲染", "绿幕必须为带音效视频且音量大于 0"))
         try:
             at, seconds = float(layer.get("at", 0)), float(layer.get("seconds", 0))
             if at < 0 or seconds <= 0:
@@ -262,10 +265,8 @@ def quality_agent(task, require_bgm=False):
         if not valid:
             issues.append(problem("XHS_LABEL", "文案", "小红书测试标记格式不正确"))
     roles = {x.get("role") for x in layers if isinstance(x, dict)}
-    if platform == "dy" and "配音" not in roles:
-        issues.append(problem("VOICE_MISSING", "素材", "未配置独立情绪配音", "warning"))
-    if platform == "dy" and "背景音乐" not in roles:
-        issues.append(problem("BGM_MISSING", "素材", "热门BGM曲库为空或未匹配", "block" if require_bgm else "warning"))
+    if platform == "dy" and "绿幕" not in roles:
+        issues.append(problem("GREEN_MISSING", "素材", "缺少对应情绪且带音效的通用绿幕"))
     visual_flags = task.get("visual_flags", {})
     if isinstance(visual_flags, dict):
         for layer in layers:

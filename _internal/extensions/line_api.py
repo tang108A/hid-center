@@ -42,46 +42,21 @@ def marks(t,x):
     t['coords']=[[.68,.3],[.27,.68]]
 def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0):
     return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
-AUX=['宠物动态','魔改搞笑','表情','动图','贴纸','转场','音效','背景音乐','配音']
+AUX=['绿幕']
 def candidates(c,role,action='',mood=''):
     rows=c.execute("select info from assets where role=? order by json_extract(info,'$.checked') desc,id",(role,)).fetchall()
     result=[]
     for raw, in rows:
         x=json.loads(raw)
         if not (x.get('checked') or x.get('fixed')):continue
-        if x.get('quality')=='blocked':continue
-        if action and not (action in x['tags'] or mood in x['tags']):continue
+        if x.get('quality')=='blocked' or role=='绿幕' and x.get('quality')=='review':continue
+        if role=='绿幕' and x.get('scope')!=action:continue
+        if role!='绿幕' and action and not (action in x['tags'] or mood in x['tags']):continue
         result.append(x)
     return result
 
-def popular_bgm(c,t):
-    history=b.meta(c,'bgm_use',{})
-    now_ts=time.time();cutoff=now_ts-7*86400
-    recent={v['sha'] for v in history.values() if v.get('at',0)>=cutoff}
-    options=[x for x in candidates(c,'背景音乐') if x['audio']]
-    prior=history.get(t['id'],{})
-    if prior.get('at',0)>=cutoff:
-        chosen=next((x for x in options if x['sha']==prior.get('sha')),None)
-        if chosen:
-            t['bgm_status']='已自动配置热门BGM，7天内不重复：'+chosen['name']
-            return chosen
-    available=[x for x in options if x['sha'] not in recent]
-    if not options:
-        t['bgm_status']='热门BGM曲库为空：请将歌曲放入 04_配音/热门BGM 后重新扫描'
-        return None
-    if not available:
-        t['bgm_status']='热门BGM在7天轮换期内已全部使用，请补充曲库或等待轮换'
-        return None
-    prior=history.get(t['id'],{})
-    chosen=random.Random(t['id']).choice(available)
-    history={k:v for k,v in history.items() if v.get('at',0)>=now_ts-30*86400}
-    history[t['id']]=dict(sha=chosen['sha'],id=chosen['id'],at=now_ts,name=chosen['name'])
-    b.setmeta(c,'bgm_use',history)
-    t['bgm_status']='已自动配置热门BGM，7天内不重复：'+chosen['name']
-    return chosen
-
 def suggest(c,t,base=None):
-    k=m.enrich(t['copy']);t['match_notes']=[];t['bgm_status']=''
+    k=m.enrich(t['copy']);t['match_notes']=[]
     typ='图片' if t['platform']=='xhs' else '视频'
     if typ=='图片':
         raw=c.execute("select info from assets where role='底图' and scope=? and kind='图片' order by id",(scope(t),)).fetchall()
@@ -98,33 +73,19 @@ def suggest(c,t,base=None):
         if not t.get('layers') or not t.get('tags') or t['layers'][0]['id']!=x['id']:marks(t,x)
         return layers
     used={x['sha']};at=t['split']
-    visual=[]
-    for role in (k['reaction_type'],'宠物动态' if k['reaction_type']=='魔改搞笑' else '魔改搞笑','表情','动图'):
-        visual=candidates(c,role,k['action'],k['mood'])
-        if visual:
-            t['match_notes'].append('梗「'+k['meme']+'」→ '+role+' → '+k['action']+' / '+k['mood'])
-            break
+    visual=candidates(c,'绿幕',k['action'],k['mood'])
     reaction=None
     for v in visual:
-        if v['sha'] in used:continue
-        duration=min(v['duration'] or 1.6,t['length']-at,3)
+        if v['sha'] in used or not v.get('audio'):continue
+        duration=min(v['duration'] or 0,t['length']-at,3)
         if duration<.2:continue
-        reaction=putlayer(v,v['role'],at,duration,220,'右',0,('绿幕' in v.get('review','') or v['id'] in ('616c90240e29c5895f98a5e7','be919f8fc72b7ea81b36ebfb','e0de3311df8c092946ff226d','5db50399fb862025bfc9fb67')))
-        reaction['match_reason']='按文案梗、动作和情绪预匹配，质检可自由更换或移除'
+        reaction=putlayer(v,'绿幕',at,duration,420,'中央',100,True)
+        reaction['match_reason']='固定程序按四类情绪索引匹配；只保留绿幕自带音效'
         layers.append(reaction);used.add(v['sha']);break
-    if not reaction:t['match_notes'].append('未找到符合动作/情绪标签的反应素材，请手动选择或移除该分支')
-    voice=next((v for v in candidates(c,'配音','',k['mood']) if v['audio'] and v['sha'] not in used),None)
-    if voice:
-        duration=min(voice['duration'] or 1.6,t['length']-at,3)
-        layers.append(putlayer(voice,'配音',at,duration,194,'右',72));used.add(voice['sha'])
-        t['match_notes'].append('已从04配音自动配置：'+voice['name']+'；请在质检确认其情绪是否贴合')
-    elif reaction and reaction['audio']:
-        reaction['volume']=22;t['match_notes'].append('无匹配独立配音，暂用反应素材音轨；底图仍静音')
-    else:t['match_notes'].append('未找到匹配情绪配音，可在04配音分支手动添加')
-    bgm=popular_bgm(c,t)
-    if bgm:
-        layers.append(putlayer(bgm,'背景音乐',0,t['length'],194,'右',16));used.add(bgm['sha'])
-    t['match_notes'].append(t['bgm_status'])
+    if reaction:
+        t['match_notes'].append('情绪「'+k['action']+'」→ '+reaction['name']+'；绿幕原音效，未添加BGM或独立配音')
+    else:
+        t['match_notes'].append('未找到「'+k['action']+'」分类中可解码且带音效的绿幕')
     return layers
 def bounds(t,z,x):
     if not .1<=z['seconds']<=7 or not 0<=z['at']<=t['length']-.1 or not z['at']+z['seconds']<=t['length']+.01 or not 0<=z['start']<86400:fail('图层时间无效或超过片尾')
@@ -142,9 +103,10 @@ def review(c,t,live=False):
         if live and x.get('quality')=='review':fail('待复核素材仅限内部试样，请先完成质量分级')
         if x['sha']!=z['sha'] or z['path']!=x['path'] or x['role']!=z['role']:fail('素材版本已变化，需重新匹配')
         if i==0:primary(t,x)
-        elif x['role'] not in AUX or t['platform']=='xhs' or (x['role'] in ('音效','背景音乐','配音') and not x['audio']) or (x['role'] not in ('音效','背景音乐','配音') and x['kind'] not in ('动图','视频','图片')):fail('图层类型不符')
+        elif x['role']!='绿幕' or t['platform']=='xhs' or x['kind']!='视频' or not x['audio']:fail('抖音辅助图层必须是带音效的通用绿幕视频')
         if i and x['sha'] in seen:fail('同一文件不能重复叠加')
-        if i and x['role'] in ('表情','动图','宠物动态','魔改搞笑') and x['checked'] and t['copy']['action'] not in x['tags']:fail('反应动作和素材标注不一致，请打回素材')
+        if i and x['role']=='绿幕' and x.get('scope')!=t['copy']['action']:fail('绿幕情绪分类与文案标签不一致，请打回素材')
+        if i and x['role']=='绿幕' and z['volume']<=0:fail('当前方案只使用绿幕自带音效，绿幕音量必须大于 0')
         if live and not (x['rights']=='已核对' and x.get('proof') and b.PLAT[t['platform']] in x.get('usage','')):fail('来源授权或平台用途不齐，仅限内部试样')
         if x.get('labelRev',0)!=z.get('labelRev',0):fail('标注已更新，请重新匹配并复审')
         seen.add(x['sha']);bounds(t,z,x)
@@ -166,7 +128,7 @@ def choose(c,t,arr):
             primary(t,x)
             if not t['layers'] or t['layers'][0]['id']!=x['id']:marks(t,x)
         elif x['role'] not in AUX:fail('辅助素材分类无效')
-        z=putlayer(x,x['role'],float(u['at']) if i else 0,float(u['seconds']) if i else t['length'],int(u['width']),u['side'],int(u['volume']),bool(u.get('green')),str(u.get('label','')).strip(),float(u['start']))
+        z=putlayer(x,x['role'],float(u['at']) if i else 0,float(u['seconds']) if i else t['length'],int(u['width']),u['side'],int(u['volume']),x['role']=='绿幕',str(u.get('label','')).strip(),float(u['start']))
         z['labelRev']=x.get('labelRev',0)
         layers.append(z)
     t['layers']=layers
@@ -282,12 +244,11 @@ def auto_execute(c,t,step):
         clear(t);lookup(c,t)
         if not t['layers']:fail(t.get('reason') or '缺少本板块底图')
         roles={x['role'] for x in t['layers']}
-        if t['platform']=='dy' and '配音' not in roles:fail('缺少独立情绪配音，请在 04_配音 补充匹配素材后重试')
-        if t['platform']=='dy' and '背景音乐' not in roles:fail(t.get('bgm_status') or '热门BGM曲库为空，请导入后重试')
+        if t['platform']=='dy' and '绿幕' not in roles:fail('缺少「'+t['copy']['action']+'」分类的可用带音效绿幕，请先整理该情绪素材')
         t['state']='待质检'
     elif step==7:
         review(c,t)
-        report=agent_rules.quality_agent(t,require_bgm=t['platform']=='dy')
+        report=agent_rules.quality_agent(t)
         auto['quality']=report
         if not report['approved']:
             fail('；'.join(x['message'] for x in report['issues'] if x['severity']=='block'))
@@ -317,7 +278,7 @@ def auto_fail(key,step,ex):
             if t['state'] in ('已暂停','已作废','转人工'):return
             auto.update(status='blocked',step=step,error=message,message='自动链在 '+AUTO_NAMES.get(step,str(step))+' 停止：'+message,updated=now())
             t['reason']=message
-            t['state']='渲染异常' if step==8 else '缺辅助素材' if step==6 and re.search('BGM|配音|辅助',message) else '缺底图' if step==6 else '待质检' if step==7 else '自动受阻'
+            t['state']='渲染异常' if step==8 else '缺辅助素材' if step==6 and re.search('绿幕|辅助',message) else '缺底图' if step==6 else '待质检' if step==7 else '自动受阻'
             record(c,t,'自动链受阻',message);draftfile(t)
     except Exception:
         pass
@@ -441,7 +402,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261217-U3.2-F13',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
+        return dict(version='20261218-U3.2-F15',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]

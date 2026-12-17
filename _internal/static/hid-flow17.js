@@ -11,8 +11,8 @@ const tick=(n,k,v=false)=>'<label class="wcheck"><input name="'+k+'" type="check
 const group=(...x)=>'<div class="wgroup">'+x.join('')+'</div>',note=s=>'<p class="wnote">'+esc(s)+'</p>',title=s=>'<h3>'+esc(s)+'</h3>';
 const glyph=(s)=>'<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="'+s+'"/></svg>';
 const symbols=['M5 21V3m0 1h13l-3 5 3 5H5','M5 3h10l4 4v14H5z M9 9h3m-3 4h6m-6 4h5','M3 6h18v12H3z M8 6v12m8-12v12M4 3h2m4 0h4m4 0h2','M4 4h16v16H4z M4 16l5-6 4 5 2-2 5 6M15 8h1','M12 2l8 4v6q0 6-8 10Q4 18 4 12V6z M8 12l3 3 5-6','M4 4h16v16H4z M10 8l6 4-6 4z','M3 11L21 3l-6 18-4-7z M11 14L21 3'];
-const ps={dy:'抖音',xhs:'小红书'},aux=['宠物动态','魔改搞笑','表情','动图','贴纸','转场','音效','背景音乐','配音'];
-const checks=['底图属于当前板块，画面能支撑故事','角色、动作、情绪和入点贴合','已核对水印、正脸、招牌、平台标识及授权缺口','字幕、错字、标点和口播节奏已校对','已检查敏感内容、违规画面及过度承诺','小红书标记已核对或此稿不适用'];
+const ps={dy:'抖音',xhs:'小红书'},aux=['绿幕'],emotions=['笑-憋笑-吃瓜','哭-委屈-难受','无语-呆滞-破防','手舞足蹈'];
+const checks=['底图属于当前板块且原声为 0，画面能支撑故事','绿幕属于所选四情绪分类，入点贴合且自带音效','已核对水印、正脸、招牌、平台标识及授权缺口','顶部情感句、两段短台词、错字和标点已校对','已检查敏感内容、违规画面、黑屏及过度承诺','小红书标记已核对或此稿不适用'];
 async function request(url,v){
  const r=await fetch(url,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
  const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
@@ -87,10 +87,8 @@ function draw(){
   return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(cut?'disabled aria-disabled="true" ':'')+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
  };
  const chip=(k,name,amount,action,disabled=false)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(disabled?(t?.platform==='xhs'?'小红书独立图文，抖音业务板块不可选':'请先选择发布平台，抖音才开放业务板块'):name+' · 共 '+amount+' 个选项，点击展开')+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(name)+'</span><i>'+(disabled?(t?.platform==='xhs'?'已断开':'先选平台'):amount+' 选 1')+'</i>'+glyph('M6 9l6 6 6-6')+'</button>';
- const feature=(name,role)=>{
-  const picked=t?.layers?.find(x=>x.role===role),label=role==='配音'?'情绪配音':role==='背景音乐'?'热门BGM':role,disabled=t?.platform==='xhs';
-  return '<button type="button" class="wproduceitem" data-wf="asset:'+role+'" title="'+esc(disabled?'小红书独立图文不使用抖音反应、配音或BGM分支':picked?picked.name:'点击选择或更换'+label)+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(label)+'</span><i>'+(disabled?'抖音专用':picked?'已选':'可选')+'</i></button>'
- };
+ const green=t?.layers?.find(x=>x.role==='绿幕');
+ const production=t?.platform==='xhs'?'<div class="wproduceitem"><span>小红书独立图文</span><i>无抖音绿幕或声音</i></div>':'<button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>04 文案与情绪</span><i>'+esc(t?.copy?.action||'先生成')+'</i></button><button type="button" class="wproduceitem" data-wf="asset:绿幕" title="'+esc(green?green.name:'按四情绪索引选择通用绿幕')+'"><span>通用绿幕</span><i>'+esc(green?'已选 · 自带音效':'四情绪索引')+'</i></button><div class="wproduceitem"><span>声音规则</span><i>底图静音 · 无BGM/配音</i></div>';
  const missing=['缺底图','缺辅助素材','渲染异常','自动受阻'].includes(status);
  board.className=railOpen?'expanded':'';
  board.innerHTML=
@@ -105,7 +103,7 @@ function draw(){
  '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>发布与回传</span></div>'+
  '<div class="wmain">'+steps.map(node).join('')+'</div>'+
  '<div class="woptions">'+chip('wplatpick',ps[t?.platform]||'先选平台',Object.keys(ps).length,'branch:platform')+chip('wboardpick',t?.platform==='xhs'?'抖音业务已断开':t?.board||'抖音再选板块',t?.platform==='dy'?state.boards.length:0,'branch:board',t?.platform!=='dy')+'</div>'+
- '<div class="wproduce"><button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>07 文案梗</span><i>'+esc(t?.copy?.meme||'先生成')+'</i></button>'+feature('宠物动态','宠物动态')+feature('魔改搞笑','魔改搞笑')+feature('情绪配音','配音')+feature('热门BGM','背景音乐')+'</div>'+
+ '<div class="wproduce">'+production+'</div>'+
  '<div class="wmodes">'+Object.entries(modes).map(([k,name])=>btn(name,'intent:'+k,t?.mode===k?'chosen':'')).join('')+'</div>'+
  '<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>'+
  '<button type="button" data-wf="reject" class="wloop" '+(locked?'disabled':'')+'>退回文案、素材或渲染</button>'+
@@ -213,7 +211,7 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('三选一自动模式')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书，自动执行 02–10 的内部试样链。自动重试会先刷新索引；缺底图、配音或 BGM 时停在对应节点。10 的本地回传不代表平台发布。')+title('01–03　建立任务')+note('先选发布平台。抖音才开放 BGO／商务 KTV：BGO 是酒吧业务并映射酒吧话术，商务 KTV 映射包房话术；随后进入文案梗、反应素材、情绪配音和热门 BGM。小红书切断抖音业务分叉，只进入独立图文。点任务标题查看批次、暂停或另存。')+title('04–06　制作内容')+note('逐个打开文案、分镜与素材。修改文案会清空本版选材与质检。缺少底图时请到素材仓核实板块目录。')+title('07–08　质检与渲染')+note('打回时选文案、素材或渲染并写明原因。退回渲染后先重新质检。转人工会保留原因。通过质检、渲染和验片后才可交接。')+title('09–10　执行与回传')+note('试运行、仅准备、私密提交为三种意向。先本机试运行，再交接待确认稿，手机操作在原发布台另行确认。回执只显示本稿关联记录。')+note('亮线表示已经走过的阶段，虚线指示可退回的环节。回执缺失或试运行均不代表发布成功。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('三选一自动模式')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书，自动执行 02–10 的内部试样链。自动重试会先刷新 D 盘索引；缺底图或对应情绪绿幕时停在 06。10 的本地回传不代表平台发布。')+title('01–03　建立任务')+note('抖音才开放 BGO／商务 KTV：BGO 读取酒吧底素材和酒吧话术，商务 KTV 读取包房底素材和包房话术。小红书切断抖音业务分叉，只进入独立图文。')+title('04–06　制作内容')+note('04 输出顶部情感句、两段短台词和四情绪标签；05 使用固定时间线；06 由固定程序匹配对应板块底图和该情绪的通用绿幕。底图原声强制为 0，只保留绿幕自带音效，不配 BGM 或独立配音。')+title('07–08　质检与渲染')+note('检查黑屏、抠像、字幕、绿幕音效和素材范围。打回、转人工及渲染退回均保留；自动质检不冒充人工实看。')+title('09–10　执行与回传')+note('本机试运行和本地回执不是对外发布。真实交接仍需人工实看、授权核验和最后确认；不新增定时自动化。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
@@ -249,7 +247,7 @@ function modelPanel(){
 function renderAdvice(focus='copy'){
  const external=!!agentResult?.model?.enabled;
  const source=external?'真实模型：'+esc(modelInfo?.model||'已选择')+'；结果已由本地固定程序再次校验。':'当前显示本地规则建议，尚未调用真实模型。';
- modal('F11 受控建议 · 只读影子',note(source+' 本次写入：任务 0、事件 0、BGM 历史 0；不会自动采用或发布。')+modelPanel()+adviceCards(),btn('查看本地规则建议','advice:'+focus)+btn('关闭','close','accent'),true);
+ modal('F11 受控建议 · 只读影子',note(source+' 本次写入：任务 0、事件 0、素材 0；不会自动采用或发布。')+modelPanel()+adviceCards(),btn('查看本地规则建议','advice:'+focus)+btn('关闭','close','accent'),true);
  const card=$('#wadvice-'+focus);if(card)card.scrollIntoView({block:'start'})
 }
 async function showAdvice(focus='copy'){
@@ -348,10 +346,10 @@ function modal(h,body,foot='',wide=false){
 function routeCard(platform,board){
  const xhs=platform==='xhs',scope=(xhs?'BGO':board)+'/'+ps[platform];
  const bases=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
- const voices=state.counts.filter(x=>x.role==='配音').reduce((a,x)=>a+x.n,0),bgm=state.counts.filter(x=>x.role==='背景音乐').reduce((a,x)=>a+x.n,0);
+ const greens=state.counts.filter(x=>x.role==='绿幕').reduce((a,x)=>a+x.n,0);
  const name=xhs?'小红书 · 独立图文':board==='BGO'?'抖音 · BGO 酒吧':'抖音 · 商务 KTV 包房';
- const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'业务话术 → 文案梗 → 分镜 → 反应／配音／BGM → 内部成片';
- const stock=xhs?bases+' 张共享目录图片':bases+' 个底图 · '+voices+' 条配音 · '+bgm+' 首 BGM';
+ const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'业务话术 → 四情绪标签 → 底图＋通用绿幕 → 绿幕自带音效';
+ const stock=xhs?bases+' 张独立目录图片':bases+' 个底图 · '+greens+' 个四情绪绿幕';
  return '<button type="button" class="wroute '+(xhs?'xhs':board==='BGO'?'bgo':'ktv')+'" data-wf="auto:'+platform+':'+(xhs?'':board)+'"><span>'+(xhs?'03':board==='BGO'?'01':'02')+'</span><b>'+esc(name)+'</b><p>'+esc(chain)+'</p><small>'+esc(stock)+'</small><em>选择后立即自动执行 02–10 →</em></button>'
 }
 function start(){
@@ -361,7 +359,7 @@ function start(){
 function manualStart(plat='',name=''){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
  const platform=plat||t?.platform||'';
- modal('01–03　高级手动分步',title('先选发布平台，再进入对应业务')+group(sel('发布平台','platform',platform,[['','请先选择平台'],...Object.entries(ps)]),'<span id="wboardfield">'+sel('业务板块（仅抖音）','board',name||(platform==='dy'?t?.board:'')||'BGO',state.boards)+'</span>',field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder" role="status"></p>'+note('此入口保留逐步编辑。小红书使用独立内置图文模板，也可填写自备文案；抖音才读取对应业务话术。')+'<details id="wcustom"><summary id="wcustomtitle">使用自备文案</summary>'+field('每行一条　标题 | 铺垫 | 反应 | 情绪 | 动作','custom','','area','placeholder="候场小记|舞台灯亮了|我也跟着跳了|欢快|跳舞"')+'</details>',btn('生成文案与分镜','create','accent'));path()
+ modal('01–03　高级手动分步',title('先选发布平台，再进入对应业务')+group(sel('发布平台','platform',platform,[['','请先选择平台'],...Object.entries(ps)]),'<span id="wboardfield">'+sel('业务板块（仅抖音）','board',name||(platform==='dy'?t?.board:'')||'BGO',state.boards)+'</span>',field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder" role="status"></p>'+note('此入口保留逐步编辑。小红书使用独立内置图文模板，也可填写自备文案；抖音才读取对应业务话术。')+'<details id="wcustom"><summary id="wcustomtitle">使用自备文案</summary>'+field('每行一条　顶部情感句 | 第一段 | 第二段 | 情绪 | 四情绪分类','custom','','area','placeholder="灯光亮起时|舞台灯亮了|我也跟着跳了|欢快|手舞足蹈"')+'</details>',btn('生成文案与分镜','create','accent'));path()
 }
 function path(){
  const platform=val('platform'),dy=platform==='dy',boardField=$('#wboardfield'),boardInput=dlg.querySelector('[name="board"]'),create=dlg.querySelector('[data-wf="create"]');
@@ -379,7 +377,7 @@ function path(){
   $('#wfolder').textContent='小红书独立图文　·　BGO／商务 KTV 已禁选　·　锁定共享目录 '+(state.folders?.[scope]||state.base)+'　'+count+' 张图片';return
  }
  const scope=val('board')+'/'+ps[platform],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0),mapping=val('board')==='BGO'?'BGO＝酒吧业务 → 酒吧话术':'商务 KTV＝包房业务 → 包房话术';
- $('#wfolder').textContent=mapping+' → 文案梗 → 宠物动态／魔改搞笑 → 情绪配音 → 热门 BGM\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
+ $('#wfolder').textContent=mapping+' → 四情绪文案 → 对应底图＋通用绿幕 → 仅绿幕自带音效\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
 }
 function queue(){
  modal('任务队列　'+state.tasks.length,group(field('搜索标题、板块或批次','term','','search'),sel('进度','status','',[['','全部'],...new Set(state.tasks.map(x=>x.status))]))+'<div id="wqueue"></div>',btn('新任务','new','accent'));queueList()
@@ -409,9 +407,9 @@ function step(k){
  const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);
  const why=field('核对意见或问题原因','reason','','area','maxlength="200"');
  if(k===0)return view(title(c.title)+note(t.folder)+note('批次 '+t.batch+'　任务 '+t.id)+note('状态 '+t.state+'　'+t.reason)+note('本机草稿　'+state.out+'\\草稿\\'+t.id+'.json')+(t.auto?inlineAdvice('quality'):'')+why+group(btn('转人工','manual','',locked),btn('作废任务','cancel','',t.state==='已作废'||!!t.package),btn('另存文案','clone')),btn('查看队列','queue')+(t.auto?btn('自动整链画面','auto:detail','accent'):'')+btn(t.state==='已暂停'?'恢复':'暂停',t.state==='已暂停'?'resume':'pause','',!!t.package||t.state==='已作废')+btn('新任务','new','accent'));
- if(k===1)return view(field('标题','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段','p0',c.parts[0]),field('第二段','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情景反差'),sel('反应分支','reaction_type',c.reaction_type||'宠物动态',['宠物动态','魔改搞笑']))+group(field('情绪','mood',c.mood),field('动作','action',c.action),field('口播节奏','pace',c.pace))+inlineAdvice('copy')+note('07文案来源：'+(c.source||state.copy_dir)+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'改动文案会更新分镜并清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
- if(k===2)return view(title(c.title)+note('梗：'+(c.meme||'情景反差')+'　反应：'+(c.reaction_type||'宠物动态')+'　口播：'+(c.pace||'短停再接'))+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+inlineAdvice('storyboard')+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
- if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'梗类型驱动宠物动态或魔改搞笑，再配置情绪配音和热门BGM；所有分支均可自由更换或移除。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材，若缺底图请进入固定七目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
+ if(k===1)return view(field('顶部情感句','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段短台词','p0',c.parts[0]),field('第二段短台词','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情绪反差'),sel('素材方式','reaction_type','通用绿幕',['通用绿幕']))+group(field('文案情绪','mood',c.mood),sel('绿幕四情绪分类','action',c.action,emotions),field('字幕节奏','pace',c.pace))+inlineAdvice('copy')+note('文案来源：'+(c.source||state.copy_dirs?.[t.board]||'独立图文模板')+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'只生成文字和四情绪标签；具体素材由固定程序匹配。改动文案会清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
+ if(k===2)return view(title(c.title)+note('情绪：'+c.action+'　素材：通用绿幕　字幕节奏：'+(c.pace||'短停再接'))+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+inlineAdvice('storyboard')+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
+ if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'固定程序按四情绪索引匹配通用绿幕；底图原声强制为 0，只保留绿幕自带音效。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材；缺底图或对应情绪绿幕时，在 D 盘既定目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
  if(k===4)return view('<div class="wsplit"><section>'+showMedia(!!t.result)+title(c.title)+note(c.parts.join('　'))+note(c.body)+note(t.layers.map(x=>x.role+' '+x.tags+'　'+x.rights).join('\n'))+tracks()+'</section><section>'+inlineAdvice('quality')+title('人工逐项核对')+checks.map((x,i)=>tick(x,'check'+i)).join('')+field('复核人','user')+why+note('通过后可制作内部成片。未取得授权或使用示例资料的稿件无法交接。')+'</section></div>',btn('打回修改','reject','',locked)+btn('转人工','manual','',locked)+btn('确认内部质检','qc','accent',locked||!t.layers.length),true);
  if(k===5)return view('<div class="wsplit"><section>'+showMedia(true)+'</section><section>'+title(c.title)+note(t.reason||t.state)+note(t.result?.path||'完成质检后，按最终时间线渲染到 D 盘。')+(t.result&&!pic?note(t.result.meta.duration+' 秒　'+t.result.meta.tracks+' 路混音　'+(t.result.meta.mean_db??'—')+' dB'):'')+note(t.accept&&['待交接','待确认稿'].includes(t.state)?'已验片，意见　'+t.accept:pic?'请核对成图和标记位置。':'验片时先检查静音画面，再打开声音试听至片尾。')+why+'</section></div>',btn('退回','reject','',locked)+btn('复核素材','step:4')+btn(t.state==='渲染异常'?'重试渲染':'渲染成片','render','accent',!['待渲染','渲染异常'].includes(t.state))+btn('验片通过','accept','accent',t.state!=='待验片'),true);
  const ok=t.state==='待交接';
@@ -462,7 +460,7 @@ async function run(k,v,w){
  if(k==='branch')return branch(v);
  if(k==='asset'){
   if(!t)return start();
-  if(t.platform==='xhs')return modal('抖音业务分支不适用',note('小红书独立图文不使用宠物动态、魔改搞笑、情绪配音或热门 BGM 分支。'),btn('返回图文任务','step:0','accent'));
+  if(t.platform==='xhs')return modal('抖音业务分支不适用',note('小红书独立图文不使用抖音绿幕或任何抖音声音分支。'),btn('返回图文任务','step:0','accent'));
   return warehouse(v,'aux')
  }
  if(k==='choose'){
@@ -499,11 +497,11 @@ async function run(k,v,w){
  if(k==='wb')return history();
  if(k==='wbcopy'){
   const x=state.wb.stories.find(x=>x.id===v),parts=x.captions[Number(w)].split('\n');
-  manualStart('dy',x.line==='BGO'?'BGO':'商务KTV');dlg.querySelector('details').open=true;dlg.querySelector('textarea').value=[x.topic,...parts,'待核对','待核对'].join('|');return
+  manualStart('dy',x.line==='BGO'?'BGO':'商务KTV');dlg.querySelector('details').open=true;dlg.querySelector('textarea').value=[x.topic,...parts,'待核对','无语-呆滞-破防'].join('|');return
  }
  if(k==='load'){await refresh(v);dlg.close();return}
  if(k==='warehouse')return warehouse(v||'');
- if(k==='add'||k==='basepick')return warehouse(k==='add'?'表情':'底图',k==='add'?'aux':'base');
+ if(k==='add'||k==='basepick')return warehouse(k==='add'?'绿幕':'底图',k==='add'?'aux':'base');
  if(k==='inspect')return inspect(+v);
  if(['mark','assign','unassign'].includes(k)){
   const saved=await action({...values(),id:selected.id,sha:selected.sha,labelRev:selected.labelRev||0,op:k});
@@ -517,7 +515,7 @@ async function run(k,v,w){
  if(k==='use'){
   const x=selected;if(x.quality==='blocked')throw Error('该素材已列入禁用清单，请返回选择其他素材');
   const first=pick==='base',at=first?0:t.split;
-  const layer={id:x.id,at,seconds:first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000,start:0,width:first?540:195,side:first?'中央':'右',volume:x.audio?first?0:x.role==='背景音乐'?16:x.role==='配音'?72:22:0};
+  const layer={id:x.id,at,seconds:first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000,start:0,width:first?540:420,side:'中央',volume:x.audio&&!first?100:0,green:!first};
   return commit({op:'layers',layers:first?[layer,...t.layers.slice(1)]:[...t.layers,layer]},3)
  }
  if(k==='remove')return commit({op:'layers',layers:layers().filter((x,i)=>i!==+v)},3);

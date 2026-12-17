@@ -19,17 +19,17 @@ import line_assets as assets
 
 def candidate(board="BGO"):
     return {"title": board + "候场反转", "body": "领队刚举手，全组先笑了。",
-            "parts": ["领队刚举手", "全组先笑了"], "mood": "欢快", "action": "跳舞",
-            "pace": "短停再接", "meme": "反差踩点", "reaction_type": "宠物动态", "source": "unit-test"}
+            "parts": ["领队刚举手", "全组先笑了"], "mood": "欢快", "action": "手舞足蹈",
+            "pace": "短停再接", "meme": "情绪反差", "reaction_type": "通用绿幕", "source": "unit-test"}
 
 
 def media(root, name, role, scope="", duration=8, audio=True, sha=None):
     path = root / name
     path.write_bytes(name.encode("utf8"))
     sha = sha or hashlib.sha256(path.read_bytes()).hexdigest()
-    return {"id": "id-" + name, "path": str(path), "sha": sha, "kind": "音频" if role in ("背景音乐", "配音") else "视频",
+    return {"id": "id-" + name, "path": str(path), "sha": sha, "kind": "视频",
             "role": role, "scope": scope, "stat": assets.stat(path), "name": name, "duration": duration,
-            "audio": audio, "w": 720, "h": 1280, "tags": "跳舞 欢快", "rights": "仅内部",
+            "audio": audio, "w": 720, "h": 1280, "tags": "手舞足蹈 欢快", "rights": "仅内部",
             "proof": "", "usage": "", "checked": False, "labelRev": 0, "review": "", "fixed": True}
 
 
@@ -85,7 +85,9 @@ class ControlledAgentTests(unittest.TestCase):
             base = media(Path(tmp), "base.mp4", "底图", "BGO/抖音")
             layer = api.putlayer(base, "底图", 0, 5.5, 540, "中央", 0)
             layer.update(scope=base["scope"], kind=base["kind"])
-            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer]}
+            green = media(Path(tmp), "green.mp4", "绿幕", "手舞足蹈")
+            foreground = api.putlayer(green, "绿幕", 2.3, 3, 300, "中央", 100, True)
+            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer, foreground]}
             good = agents.quality_agent(task)
             self.assertTrue(good["approved"], good["issues"])
             self.assertFalse(good["can_publish"])
@@ -114,7 +116,7 @@ class ControlledAgentTests(unittest.TestCase):
         del old["reaction_type"]
         normalized, filled = agent_api.legacy_candidate(old, True)
         self.assertEqual(set(filled), {"meme", "reaction_type"})
-        self.assertEqual(normalized["reaction_type"], "宠物动态")
+        self.assertEqual(normalized["reaction_type"], "通用绿幕")
         self.assertNotIn("meme", old)
         unchanged, filled = agent_api.legacy_candidate(old, False)
         self.assertIs(unchanged, old)
@@ -124,8 +126,8 @@ class ControlledAgentTests(unittest.TestCase):
         plan = {"shots": [
             {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
              "visual_need": "BGO底图", "audio_need": "底图原声静音"},
-            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "跳舞",
-             "reaction_type": "宠物动态", "visual_need": "宠物跳舞", "audio_need": "欢快地配音"}]}
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "手舞足蹈",
+             "reaction_type": "通用绿幕", "visual_need": "通用绿幕手舞足蹈", "audio_need": "绿幕自带音效"}]}
         result = agents.model_storyboard_agent("BGO", "dy", candidate(), plan, 5.5, 2.3)
         self.assertTrue(result["approved"], result["issues"])
         self.assertTrue(result["external_model"])
@@ -197,7 +199,9 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.old_fixed = assets.FIXED.copy()
         self.old_store = assets.STORE
         self.old_out = assets.OUT
-        self.old_voice = assets.VOICE
+        self.old_green = assets.GREEN
+        self.old_emotion_dirs = assets.EMOTION_DIRS.copy()
+        self.old_copy = assets.COPY.copy()
         for scope, folder in [("BGO/抖音", "bgo"), ("商务KTV/抖音", "ktv"), ("BGO/小红书", "xhs")]:
             path = self.root / folder
             path.mkdir()
@@ -206,15 +210,23 @@ class FixedProgramRegressionTests(unittest.TestCase):
         assets.STORE.mkdir()
         assets.OUT = self.root / "out"
         assets.OUT.mkdir()
-        assets.VOICE = self.root / "voice"
-        assets.VOICE.mkdir()
+        assets.GREEN = self.root / "green"
+        assets.EMOTION_DIRS = {}
+        for i, emotion in enumerate(assets.EMOTIONS, 1):
+            path = assets.GREEN / (str(i) + emotion)
+            path.mkdir(parents=True)
+            assets.EMOTION_DIRS[emotion] = path
+        assets.COPY = {"BGO": self.root / "copy-bgo", "商务KTV": self.root / "copy-ktv"}
+        for path in assets.COPY.values():path.mkdir()
 
     def tearDown(self):
         assets.FIXED.clear()
         assets.FIXED.update(self.old_fixed)
         assets.STORE = self.old_store
         assets.OUT = self.old_out
-        assets.VOICE = self.old_voice
+        assets.GREEN = self.old_green
+        assets.EMOTION_DIRS = self.old_emotion_dirs
+        assets.COPY = self.old_copy
         self.tmp.cleanup()
 
     def fake_finish(self, c, task, offline=False):
@@ -229,7 +241,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
                           "internal": offline}
         task["state"] = "内部待审" if offline else "待验片"
 
-    def create_auto(self, platform="dy", board="BGO"):
+    def create_auto(self, platform="dy", board="BGO", include_green=True):
         db_path = assets.STORE / "desk.db"
         db = sqlite3.connect(db_path)
         try:
@@ -241,7 +253,9 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 insert(db, base)
             else:
                 insert(db, media(assets.FIXED[board + "/抖音"], "base.mp4", "底图", board + "/抖音"))
-                insert(db, media(assets.VOICE, "voice.mp3", "配音"))
+                if include_green:
+                    for emotion in assets.EMOTIONS:
+                        insert(db, media(assets.EMOTION_DIRS[emotion], "green-" + emotion + ".mp4", "绿幕", emotion))
             payload = {"platform": platform, "qty": 1, "token": "auto-test-0001", "auto": True}
             if platform == "dy":
                 payload["board"] = board
@@ -258,23 +272,18 @@ class FixedProgramRegressionTests(unittest.TestCase):
         finally:
             db.close()
 
-    def test_auto_pipeline_reaches_local_receipt_and_keeps_bgm(self):
+    def test_auto_pipeline_reaches_local_receipt_and_keeps_green(self):
         key = self.create_auto()
-        db = sqlite3.connect(assets.STORE / "desk.db")
-        try:
-            insert(db, media(assets.VOICE, "bgm.mp3", "背景音乐"))
-            db.commit()
-        finally:
-            db.close()
         original_finish = api.finish
         api.finish = self.fake_finish
         try:
             api.run_auto(key)
             task = self.read_task(key)
-            first_bgm = next(x["sha"] for x in task["layers"] if x["role"] == "背景音乐")
+            first_green = next(x["sha"] for x in task["layers"] if x["role"] == "绿幕")
             self.assertEqual(task["state"], "内部已完成")
             self.assertEqual(task["auto"]["progress"], 100)
             self.assertEqual(task["auto"]["status"], "awaiting_review")
+            self.assertEqual([x["role"] for x in task["layers"]], ["底图", "绿幕"])
             self.assertTrue(task["result"]["internal"])
             self.assertTrue(task["internal_only"])
             self.assertFalse(task["qc"]["approved"])
@@ -289,21 +298,22 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 db.close()
             api.run_auto(key)
             task = self.read_task(key)
-            second_bgm = next(x["sha"] for x in task["layers"] if x["role"] == "背景音乐")
-            self.assertEqual(first_bgm, second_bgm)
+            second_green = next(x["sha"] for x in task["layers"] if x["role"] == "绿幕")
+            self.assertEqual(first_green, second_green)
             self.assertEqual(task["auto"]["attempt"], 2)
             self.assertEqual(task["layers"][0]["volume"], 0)
+            self.assertEqual(task["layers"][1]["volume"], 100)
         finally:
             api.finish = original_finish
 
-    def test_auto_pipeline_blocks_missing_bgm_at_matching(self):
-        key = self.create_auto()
+    def test_auto_pipeline_blocks_missing_green_at_matching(self):
+        key = self.create_auto(include_green=False)
         api.run_auto(key)
         task = self.read_task(key)
         self.assertEqual(task["state"], "缺辅助素材")
         self.assertEqual(task["auto"]["status"], "blocked")
         self.assertEqual(task["auto"]["step"], 6)
-        self.assertIn("BGM", task["reason"])
+        self.assertIn("绿幕", task["reason"])
         self.assertNotIn("result", task)
         self.assertNotIn("auto_receipt", task)
 
@@ -340,20 +350,21 @@ class FixedProgramRegressionTests(unittest.TestCase):
             self.assertEqual(layers[0]["volume"], 0)
             self.assertNotEqual(layers[0]["scope"] if "scope" in layers[0] else "BGO/抖音", "商务KTV/抖音")
 
-    def test_bgm_rotation_and_same_task_stability(self):
+    def test_green_matching_uses_emotion_scope_and_own_audio(self):
         with sqlite3.connect(":memory:") as db:
             schema(db)
-            for name in ("one.mp3", "two.mp3"):
-                insert(db, media(self.root, name, "背景音乐", sha="sha-" + name))
-            one = api.popular_bgm(db, {"id": "task-one"})
-            two = api.popular_bgm(db, {"id": "task-two"})
-            third = api.popular_bgm(db, {"id": "task-three"})
-            again = api.popular_bgm(db, {"id": "task-one"})
-            self.assertNotEqual(one["sha"], two["sha"])
-            self.assertIsNone(third)
-            self.assertEqual(one["sha"], again["sha"])
-            history = assets.meta(db, "bgm_use", {})
-            self.assertEqual(len(history), 2)
+            insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
+            wanted = media(assets.EMOTION_DIRS["手舞足蹈"], "wanted.mp4", "绿幕", "手舞足蹈")
+            other = media(assets.EMOTION_DIRS["笑-憋笑-吃瓜"], "other.mp4", "绿幕", "笑-憋笑-吃瓜")
+            insert(db, wanted)
+            insert(db, other)
+            task = {"id": "shadow", "number": 1, "board": "BGO", "platform": "dy",
+                    "copy": candidate(), "length": 5.5, "split": 2.3}
+            layers = api.suggest(db, task)
+            self.assertEqual([x["role"] for x in layers], ["底图", "绿幕"])
+            self.assertEqual(layers[1]["sha"], wanted["sha"])
+            self.assertEqual(layers[1]["volume"], 100)
+            self.assertTrue(layers[1]["green"])
 
     def test_platform_first_route_cuts_douyin_board_for_xhs(self):
         self.assertEqual(api.route_input({"platform": "dy", "board": "BGO"}), ("BGO", "dy"))
@@ -373,8 +384,8 @@ class FixedProgramRegressionTests(unittest.TestCase):
             with db:
                 schema(db)
                 insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
-                insert(db, media(self.root, "voice.mp3", "配音"))
-                db.execute("insert into meta values('bgm_use',?)", (json.dumps({"sentinel": {"sha": "keep", "at": 1}}),))
+                insert(db, media(assets.EMOTION_DIRS["手舞足蹈"], "green.mp4", "绿幕", "手舞足蹈"))
+                db.execute("insert into meta values('sentinel',?)", (json.dumps({"keep": True}),))
         finally:
             db.close()
         before = hashlib.sha256(db_path.read_bytes()).hexdigest()
@@ -383,14 +394,14 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertTrue(result["copy"]["approved"])
         self.assertTrue(result["storyboard"]["approved"])
-        self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "bgm_history": 0})
+        self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "assets": 0})
         self.assertFalse(result["published"])
         self.assertIsNone(result["boundaries"]["production_task_id"])
         db = sqlite3.connect(db_path)
         try:
             self.assertEqual(db.execute("select count(*) from tasks").fetchone()[0], 0)
             self.assertEqual(db.execute("select count(*) from events").fetchone()[0], 0)
-            self.assertIn("sentinel", assets.meta(db, "bgm_use", {}))
+            self.assertEqual(assets.meta(db, "sentinel", {}), {"keep": True})
         finally:
             db.close()
     def test_model_shadow_validates_without_database_writes(self):
@@ -400,22 +411,22 @@ class FixedProgramRegressionTests(unittest.TestCase):
             with db:
                 schema(db)
                 insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
-                insert(db, media(self.root, "voice.mp3", "配音"))
+                insert(db, media(assets.EMOTION_DIRS["手舞足蹈"], "green.mp4", "绿幕", "手舞足蹈"))
         finally:
             db.close()
         before = hashlib.sha256(db_path.read_bytes()).hexdigest()
         plan = {"shots": [
             {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
              "visual_need": "BGO底图", "audio_need": "底图原声静音"},
-            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "跳舞",
-             "reaction_type": "宠物动态", "visual_need": "宠物跳舞", "audio_need": "欢快地配音"}]}
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "手舞足蹈",
+             "reaction_type": "通用绿幕", "visual_need": "通用绿幕手舞足蹈", "audio_need": "绿幕自带音效"}]}
         result = agent_api.model_shadow({"board": "BGO", "platform": "dy", "candidate": candidate(),
                                          "storyboard": plan, "quality": {"issues": []}})
         self.assertEqual(hashlib.sha256(db_path.read_bytes()).hexdigest(), before)
         self.assertTrue(result["copy"]["external_model"])
         self.assertTrue(result["storyboard"]["approved"], result["storyboard"]["issues"])
         self.assertFalse(result["published"])
-        self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "bgm_history": 0})
+        self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "assets": 0})
         self.assertTrue(result["model"]["validated_by_fixed_program"])
 
 
