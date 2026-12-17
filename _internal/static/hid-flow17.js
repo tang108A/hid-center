@@ -12,7 +12,7 @@ const group=(...x)=>'<div class="wgroup">'+x.join('')+'</div>',note=s=>'<p class
 const glyph=(s)=>'<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="'+s+'"/></svg>';
 const symbols=['M5 21V3m0 1h13l-3 5 3 5H5','M5 3h10l4 4v14H5z M9 9h3m-3 4h6m-6 4h5','M3 6h18v12H3z M8 6v12m8-12v12M4 3h2m4 0h4m4 0h2','M4 4h16v16H4z M4 16l5-6 4 5 2-2 5 6M15 8h1','M12 2l8 4v6q0 6-8 10Q4 18 4 12V6z M8 12l3 3 5-6','M4 4h16v16H4z M10 8l6 4-6 4z','M3 11L21 3l-6 18-4-7z M11 14L21 3'];
 const ps={dy:'抖音',xhs:'小红书'},aux=['绿幕'],emotions=['笑-憋笑-吃瓜','哭-委屈-难受','无语-呆滞-破防','手舞足蹈'];
-const checks=['底图属于当前板块且原声为 0，画面能支撑故事','绿幕属于所选四情绪分类，入点贴合且自带音效','已核对水印、正脸、招牌、平台标识及授权缺口','顶部情感句、两段短台词、错字和标点已校对','已检查敏感内容、违规画面、黑屏及过度承诺','小红书标记已核对或此稿不适用'];
+const checks=['底图属于当前板块且原声为 0，已裁满 9:16 且无黑边','我在左、姐妹在右，双方绿幕情绪与尺寸位置正确','两条绿幕音效分时播放，无 BGM、独立配音或音轨叠加','顶部场景句有信息，我与姐妹台词不重复且不超过 7 字','已检查敏感内容、违规画面、黑屏、抠像和过度承诺','小红书标记已核对或此稿不适用'];
 async function request(url,v){
  const r=await fetch(url,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
  const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
@@ -87,8 +87,8 @@ function draw(){
   return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(cut?'disabled aria-disabled="true" ':'')+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
  };
  const chip=(k,name,amount,action,disabled=false)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(disabled?(t?.platform==='xhs'?'小红书独立图文，抖音业务板块不可选':'请先选择发布平台，抖音才开放业务板块'):name+' · 共 '+amount+' 个选项，点击展开')+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(name)+'</span><i>'+(disabled?(t?.platform==='xhs'?'已断开':'先选平台'):amount+' 选 1')+'</i>'+glyph('M6 9l6 6 6-6')+'</button>';
- const green=t?.layers?.find(x=>x.role==='绿幕');
- const production=t?.platform==='xhs'?'<div class="wproduceitem"><span>小红书独立图文</span><i>无抖音绿幕或声音</i></div>':'<button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>04 文案与情绪</span><i>'+esc(t?.copy?.action||'先生成')+'</i></button><button type="button" class="wproduceitem" data-wf="asset:绿幕" title="'+esc(green?green.name:'按四情绪索引选择通用绿幕')+'"><span>通用绿幕</span><i>'+esc(green?'已选 · 自带音效':'四情绪索引')+'</i></button><div class="wproduceitem"><span>声音规则</span><i>底图静音 · 无BGM/配音</i></div>';
+ const greens=t?.layers?.filter(x=>x.role==='绿幕')||[];
+ const production=t?.platform==='xhs'?'<div class="wproduceitem"><span>小红书独立图文</span><i>无抖音绿幕或声音</i></div>':'<button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>04 我与姐妹</span><i>'+esc(t?.copy?.dialogue==='双人补刀'?'双角色 · 双情绪':t?.copy?.action||'先生成')+'</i></button><button type="button" class="wproduceitem" data-wf="asset:绿幕" title="'+esc(greens.map(x=>x.label+'：'+x.name).join('\n')||'按角色和四情绪索引选择通用绿幕')+'"><span>左右双绿幕</span><i>'+esc(greens.length===2?'我在左 · 姐妹在右':'按角色匹配')+'</i></button><div class="wproduceitem"><span>声音规则</span><i>分时绿幕音效 · 无BGM/配音</i></div>';
  const missing=['缺底图','缺辅助素材','渲染异常','自动受阻'].includes(status);
  board.className=railOpen?'expanded':'';
  board.innerHTML=
@@ -211,7 +211,7 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('三选一自动模式')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书，自动执行 02–10 的内部试样链。自动重试会先刷新 D 盘索引；缺底图或对应情绪绿幕时停在 06。10 的本地回传不代表平台发布。')+title('01–03　建立任务')+note('抖音才开放 BGO／商务 KTV：BGO 读取酒吧底素材和酒吧话术，商务 KTV 读取包房底素材和包房话术。小红书切断抖音业务分叉，只进入独立图文。')+title('04–06　制作内容')+note('04 输出顶部情感句、两段短台词和四情绪标签；05 使用固定时间线；06 由固定程序匹配对应板块底图和该情绪的通用绿幕。底图原声强制为 0，只保留绿幕自带音效，不配 BGM 或独立配音。')+title('07–08　质检与渲染')+note('检查黑屏、抠像、字幕、绿幕音效和素材范围。打回、转人工及渲染退回均保留；自动质检不冒充人工实看。')+title('09–10　执行与回传')+note('本机试运行和本地回执不是对外发布。真实交接仍需人工实看、授权核验和最后确认；不新增定时自动化。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('三选一自动模式')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书，自动执行 02–10 的内部试样链。自动重试会先刷新 D 盘索引；缺底图或任一角色绿幕时停在 06。10 的本地回传不代表平台发布。')+title('01–03　建立任务')+note('抖音才开放 BGO／商务 KTV：BGO 读取酒吧底素材和酒吧话术，商务 KTV 读取包房底素材和包房话术。小红书切断抖音业务分叉，只进入独立图文。')+title('04–06　制作内容')+note('04 输出顶部场景句、我台词、姐妹补刀和双方四情绪标签，每句不超过 7 字；05 先我后姐妹；06 我在左、姐妹在右，匹配两条不同绿幕。底图裁满 9:16 且静音，两段绿幕音效分时播放，不配 BGM 或独立配音。')+title('07–08　质检与渲染')+note('检查黑屏、黑边、抠像、角色位置、字幕递进、分时音效和素材范围。打回、转人工及渲染退回均保留；自动质检不冒充人工实看。')+title('09–10　执行与回传')+note('本机试运行和本地回执不是对外发布。真实交接仍需人工实看、授权核验和最后确认；不新增定时自动化。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
@@ -233,7 +233,7 @@ function adviceCards(){
  if(!agentResult)return '';
  const c=agentResult.copy,s=agentResult.storyboard,q=agentResult.quality,copy=c.copy||{};
  return '<div class="wadvicegrid">'+
- '<section class="wadvicecard" id="wadvice-copy"><header><b>04 · 文案建议</b><em>'+(c.approved?'结构通过':'需处理')+'</em></header>'+title(copy.title||'文案未通过')+note('梗：'+(copy.meme||'—')+'　反应：'+(copy.reaction_type||'—')+'\n情绪：'+(copy.mood||'—')+'　动作：'+(copy.action||'—')+'　节奏：'+(copy.pace||'—'))+issueList(c.issues)+btn('打开 04 文案','step:1')+'</section>'+
+ '<section class="wadvicecard" id="wadvice-copy"><header><b>04 · 文案建议</b><em>'+(c.approved?'结构通过':'需处理')+'</em></header>'+title(copy.title||'文案未通过')+note('结构：'+(copy.dialogue||'单人兼容')+'　梗：'+(copy.meme||'—')+'\n我：'+(copy.mood||'—')+'／'+(copy.action||'—')+'　姐妹：'+(copy.partner_mood||'—')+'／'+(copy.partner_action||'—')+'\n节奏：'+(copy.pace||'—'))+issueList(c.issues)+btn('打开 04 文案','step:1')+'</section>'+
  '<section class="wadvicecard" id="wadvice-storyboard"><header><b>05 · 分镜建议</b><em>'+(s.approved?'结构通过':'需处理')+'</em></header>'+(s.shots||[]).map(x=>'<article class="wshot"><b>'+esc(x.at)+' s · '+esc(x.text)+'</b>'+note('持续 '+x.seconds+' 秒　'+(x.mood||'')+' '+(x.action||'')+'\n画面需求：'+x.visual_need+'\n声音需求：'+x.audio_need)+'</article>').join('')+issueList(s.issues)+note('具体素材由固定程序从本板块索引匹配，建议区不提供素材路径。')+btn('打开 05 分镜','step:2')+'</section>'+
  '<section class="wadvicecard" id="wadvice-quality"><header><b>07 · 质检建议</b><em>'+(q.approved?'无阻断项':'有处理项')+'</em></header>'+note('当前底图分级：'+(agentResult.material_review?.base_quality||'未提供')+'。质检只给退回建议，不能通过、发布或改任务。')+issueList(q.issues)+btn('进入 07 人工质检','step:4')+'</section></div>'
 }
@@ -348,7 +348,7 @@ function routeCard(platform,board){
  const bases=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
  const greens=state.counts.filter(x=>x.role==='绿幕').reduce((a,x)=>a+x.n,0);
  const name=xhs?'小红书 · 独立图文':board==='BGO'?'抖音 · BGO 酒吧':'抖音 · 商务 KTV 包房';
- const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'业务话术 → 四情绪标签 → 底图＋通用绿幕 → 绿幕自带音效';
+ const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'场景句 → 我／姐妹双情绪 → 左右双绿幕 → 分时自带音效';
  const stock=xhs?bases+' 张独立目录图片':bases+' 个底图 · '+greens+' 个四情绪绿幕';
  return '<button type="button" class="wroute '+(xhs?'xhs':board==='BGO'?'bgo':'ktv')+'" data-wf="auto:'+platform+':'+(xhs?'':board)+'"><span>'+(xhs?'03':board==='BGO'?'01':'02')+'</span><b>'+esc(name)+'</b><p>'+esc(chain)+'</p><small>'+esc(stock)+'</small><em>选择后立即自动执行 02–10 →</em></button>'
 }
@@ -359,7 +359,7 @@ function start(){
 function manualStart(plat='',name=''){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
  const platform=plat||t?.platform||'';
- modal('01–03　高级手动分步',title('先选发布平台，再进入对应业务')+group(sel('发布平台','platform',platform,[['','请先选择平台'],...Object.entries(ps)]),'<span id="wboardfield">'+sel('业务板块（仅抖音）','board',name||(platform==='dy'?t?.board:'')||'BGO',state.boards)+'</span>',field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder" role="status"></p>'+note('此入口保留逐步编辑。小红书使用独立内置图文模板，也可填写自备文案；抖音才读取对应业务话术。')+'<details id="wcustom"><summary id="wcustomtitle">使用自备文案</summary>'+field('每行一条　顶部情感句 | 第一段 | 第二段 | 情绪 | 四情绪分类','custom','','area','placeholder="灯光亮起时|舞台灯亮了|我也跟着跳了|欢快|手舞足蹈"')+'</details>',btn('生成文案与分镜','create','accent'));path()
+ modal('01–03　高级手动分步',title('先选发布平台，再进入对应业务')+group(sel('发布平台','platform',platform,[['','请先选择平台'],...Object.entries(ps)]),'<span id="wboardfield">'+sel('业务板块（仅抖音）','board',name||(platform==='dy'?t?.board:'')||'BGO',state.boards)+'</span>',field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder" role="status"></p>'+note('此入口保留逐步编辑。小红书使用独立内置图文模板，也可填写自备文案；抖音才读取对应业务话术。')+'<details id="wcustom"><summary id="wcustomtitle">使用自备文案</summary>'+field('抖音：场景句 | 我台词 | 姐妹台词 | 我情绪 | 姐妹情绪；小红书沿用原五段','custom','','area','placeholder="领队说再练一遍|这话我熟|第八遍了姐妹|无语-呆滞-破防|笑-憋笑-吃瓜"')+'</details>',btn('生成文案与分镜','create','accent'));path()
 }
 function path(){
  const platform=val('platform'),dy=platform==='dy',boardField=$('#wboardfield'),boardInput=dlg.querySelector('[name="board"]'),create=dlg.querySelector('[data-wf="create"]');
@@ -377,7 +377,7 @@ function path(){
   $('#wfolder').textContent='小红书独立图文　·　BGO／商务 KTV 已禁选　·　锁定共享目录 '+(state.folders?.[scope]||state.base)+'　'+count+' 张图片';return
  }
  const scope=val('board')+'/'+ps[platform],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0),mapping=val('board')==='BGO'?'BGO＝酒吧业务 → 酒吧话术':'商务 KTV＝包房业务 → 包房话术';
- $('#wfolder').textContent=mapping+' → 四情绪文案 → 对应底图＋通用绿幕 → 仅绿幕自带音效\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
+ $('#wfolder').textContent=mapping+' → 我／姐妹双角色话术 → 对应底图＋左右双绿幕 → 分时自带音效\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
 }
 function queue(){
  modal('任务队列　'+state.tasks.length,group(field('搜索标题、板块或批次','term','','search'),sel('进度','status','',[['','全部'],...new Set(state.tasks.map(x=>x.status))]))+'<div id="wqueue"></div>',btn('新任务','new','accent'));queueList()
@@ -392,8 +392,8 @@ function history(){
 function tracks(){return t.layers.slice(1).map(z=>'<details><summary>'+esc(z.role+'　'+z.name)+'</summary>'+note(z.at+' 秒出场，源文件 '+z.start+' 秒起，持续 '+z.seconds+' 秒 · '+z.tags)+'<div class="wmedia">'+play({id:z.id,kind:/\.(gif|jpe?g|png|webp)$/i.test(z.path)?'图片':'视频'})+'</div></details>').join('')}
 function layerform(z,j){
  return '<details class="wlayer" data-id="'+esc(z.id)+'" open><summary>'+esc(z.role+'　'+z.name+'　'+z.rights)+'</summary>'+note(z.id+'　'+z.path)+
- group(...(j?[field('出场秒','at',z.at,'number','step=".01"'),field('时长秒','seconds',z.seconds,'number','step=".01"')]:[]),field('源起点秒','start',z.start,'number','step=".01"'),field('音量 %','volume',z.volume,'number','min="0" max="100" '+(!z.audio?'disabled':'')))+
- (j?group(field('宽度','width',z.width,'number'),sel('位置','side',z.side,['左','右','中央']),field('角色','label',z.label,'text','maxlength="8"'))+group(tick('绿幕','green',z.green),btn('移除图层','remove:'+j)):'')+'</details>'
+ group(...(j?[field('出场秒','at',z.at,'number','step=".01"'),field('画面时长秒','seconds',z.seconds,'number','step=".01"'),field('自带音效秒','audio_seconds',z.audio_seconds??z.seconds,'number','step=".01"')]:[]),field('源起点秒','start',z.start,'number','step=".01"'),field('音量 %','volume',z.volume,'number','min="0" max="100" '+(!z.audio?'disabled':'')))+
+ (j?group(sel('尺寸档位','size',z.size||'中',['小','中','大']),sel('位置','side',z.side,['左','右','中央']),field('角色','label',z.label,'text','maxlength="8"'))+group(tick('绿幕','green',z.green),btn('移除图层','remove:'+j)):'')+'</details>'
 }
 function tags(){
  const tools=btn('关联已核实人物','profile')+field('第二标记兴趣，留空不添加','hobby',t.tags[1]?.split(' ')[1]||'')+(!t.example?tick('已确认兴趣及使用范围','hobby_ok'):'');
@@ -407,9 +407,9 @@ function step(k){
  const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);
  const why=field('核对意见或问题原因','reason','','area','maxlength="200"');
  if(k===0)return view(title(c.title)+note(t.folder)+note('批次 '+t.batch+'　任务 '+t.id)+note('状态 '+t.state+'　'+t.reason)+note('本机草稿　'+state.out+'\\草稿\\'+t.id+'.json')+(t.auto?inlineAdvice('quality'):'')+why+group(btn('转人工','manual','',locked),btn('作废任务','cancel','',t.state==='已作废'||!!t.package),btn('另存文案','clone')),btn('查看队列','queue')+(t.auto?btn('自动整链画面','auto:detail','accent'):'')+btn(t.state==='已暂停'?'恢复':'暂停',t.state==='已暂停'?'resume':'pause','',!!t.package||t.state==='已作废')+btn('新任务','new','accent'));
- if(k===1)return view(field('顶部情感句','title',c.title)+field('正文','body',c.body,'area')+group(field('第一段短台词','p0',c.parts[0]),field('第二段短台词','p1',c.parts[1]))+group(field('梗类型','meme',c.meme||'情绪反差'),sel('素材方式','reaction_type','通用绿幕',['通用绿幕']))+group(field('文案情绪','mood',c.mood),sel('绿幕四情绪分类','action',c.action,emotions),field('字幕节奏','pace',c.pace))+inlineAdvice('copy')+note('文案来源：'+(c.source||state.copy_dirs?.[t.board]||'独立图文模板')+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'只生成文字和四情绪标签；具体素材由固定程序匹配。改动文案会清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
- if(k===2)return view(title(c.title)+note('情绪：'+c.action+'　素材：通用绿幕　字幕节奏：'+(c.pace||'短停再接'))+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+inlineAdvice('storyboard')+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
- if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'固定程序按四情绪索引匹配通用绿幕；底图原声强制为 0，只保留绿幕自带音效。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材；缺底图或对应情绪绿幕时，在 D 盘既定目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
+ if(k===1)return view(field('顶部场景句','title',c.title)+field('正文','body',c.body,'area')+group(sel('对话结构','dialogue',c.dialogue||'单人兼容',['双人补刀','单人兼容']),field('梗类型','meme',c.meme||'情绪反差'),sel('素材方式','reaction_type','通用绿幕',['通用绿幕']))+group(field('我台词（7字内）','p0',c.parts[0]),field('姐妹补刀（7字内）','p1',c.parts[1]))+group(field('我情绪短签','mood',c.mood),sel('我绿幕四情绪','action',c.action,emotions),field('字幕节奏','pace',c.pace))+group(field('姐妹情绪短签','partner_mood',c.partner_mood||''),sel('姐妹绿幕四情绪','partner_action',c.partner_action||'笑-憋笑-吃瓜',emotions))+inlineAdvice('copy')+note('文案来源：'+(c.source||state.copy_dirs?.[t.board]||'独立图文模板')+'\n'+(t.repeated?'以前用过同一分段，请改写。':'')+'双角色只生成场景句、双方短台词和情绪标签；具体素材由固定程序匹配。改动文案会清空本版选材和质检。'),btn('看分镜','step:2')+btn('保存并更新分镜','copy','accent',locked));
+ if(k===2)return view(title(c.title)+note('我：'+c.action+'　姐妹：'+(c.partner_action||'旧稿不适用')+'　素材：左右通用绿幕　字幕节奏：'+(c.pace||'短停再接'))+t.timeline.map((v,i)=>'<article class="wshot"><b>'+v.at+' s　'+esc(v.text)+'</b>'+note('持续 '+v.seconds+' 秒　停顿 '+v.pause+' 秒　'+v.mood+'　强调「'+v.emphasis+'」　'+v.need)+note(v.audio_need||'')+'</article>').join('')+group(field('总长（4 至 7 秒）','length',t.length,'number','step=".05"'),field('第二段入点','split',t.split,'number','step=".05"'),tick('首尾淡入淡出','fade',t.fade))+inlineAdvice('storyboard')+note('保存后按最新时间线重新匹配。小红书单图只将分段用作配文参考。'),btn('调整时间','time','',locked)+btn('匹配本板块素材','match','accent',locked));
+ if(k===3)return view('<div class="wsplit"><section>'+showMedia()+tracks()+note(t.folder)+note((t.match_notes||[]).join('\n'))+note(t.reason||'固定程序按双方四情绪索引匹配两条不同绿幕；我在左、姐妹在右，底图静音，音效分时播放。')+group(btn('更换底图','basepick','',locked),!pic?btn('增加图层','add','',locked||!t.layers.length):'')+'</section><section>'+(!t.layers.length?title('尚未选入底图')+note('请先匹配本板块素材；缺底图或对应情绪绿幕时，在 D 盘既定目录补充后重新扫描。'):pic?tags():t.layers.map(layerform).join(''))+'</section></div>',btn('素材仓','warehouse')+btn('重新匹配','match','',locked)+(t.layers.length&&!pic?btn('保存图层','layers','',locked):'')+btn('进入质检','step:4','accent',!t.layers.length),true);
  if(k===4)return view('<div class="wsplit"><section>'+showMedia(!!t.result)+title(c.title)+note(c.parts.join('　'))+note(c.body)+note(t.layers.map(x=>x.role+' '+x.tags+'　'+x.rights).join('\n'))+tracks()+'</section><section>'+inlineAdvice('quality')+title('人工逐项核对')+checks.map((x,i)=>tick(x,'check'+i)).join('')+field('复核人','user')+why+note('通过后可制作内部成片。未取得授权或使用示例资料的稿件无法交接。')+'</section></div>',btn('打回修改','reject','',locked)+btn('转人工','manual','',locked)+btn('确认内部质检','qc','accent',locked||!t.layers.length),true);
  if(k===5)return view('<div class="wsplit"><section>'+showMedia(true)+'</section><section>'+title(c.title)+note(t.reason||t.state)+note(t.result?.path||'完成质检后，按最终时间线渲染到 D 盘。')+(t.result&&!pic?note(t.result.meta.duration+' 秒　'+t.result.meta.tracks+' 路混音　'+(t.result.meta.mean_db??'—')+' dB'):'')+note(t.accept&&['待交接','待确认稿'].includes(t.state)?'已验片，意见　'+t.accept:pic?'请核对成图和标记位置。':'验片时先检查静音画面，再打开声音试听至片尾。')+why+'</section></div>',btn('退回','reject','',locked)+btn('复核素材','step:4')+btn(t.state==='渲染异常'?'重试渲染':'渲染成片','render','accent',!['待渲染','渲染异常'].includes(t.state))+btn('验片通过','accept','accent',t.state!=='待验片'),true);
  const ok=t.state==='待交接';
@@ -433,7 +433,7 @@ function inspect(i){
  $('#winspect').innerHTML='<section class="wmedia">'+play(z)+'</section>'+note(z.name+'　'+z.kind+'　'+z.duration+' 秒　'+(z.audio?'有声':'无音轨'))+note(z.id+'　'+z.path)+note('质量分级：'+(z.quality_label||'未分级')+(z.quality_source?'　来源：'+z.quality_source:''))+note(z.review||'')+
  (pick?btn('选入当前稿','use','accent'):field('标签，注明动作和情绪','tags',z.tags)+group(sel('质量分级','quality',z.quality||'',[['','未分级'],['review','待复核（灰名单）'],['approved','可用（画面）'],['blocked','禁用（黑名单）']]),field('质量复核说明','review',z.review||''))+group(sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),field('允许用途，注明平台','usage',z.usage))+field('内部依据索引','proof',z.proof)+tick('已人工核对本次标注或底图归属','confirm')+btn('保存标注','mark')+(z.role==='待分配'?group(sel('分配板块','board',t?.board,state.boards),sel('平台','platform',z.kind==='图片'?'xhs':'dy',Object.entries(ps)),btn('建立底图引用','assign')):z.ref?btn('撤回底图引用','unassign'):''))
 }
-const nums=('at seconds start volume width').split(' ');
+const nums=('at seconds audio_seconds start volume width').split(' ');
 function layers(){
  return [...dlg.querySelectorAll('.wlayer')].map((n,i)=>{
  const obj={...t.layers[i]};for(const q of n.querySelectorAll('input,select'))obj[q.name]=q.type==='checkbox'?q.checked:nums.includes(q.name)?Number(q.value):q.value;
@@ -497,7 +497,7 @@ async function run(k,v,w){
  if(k==='wb')return history();
  if(k==='wbcopy'){
   const x=state.wb.stories.find(x=>x.id===v),parts=x.captions[Number(w)].split('\n');
-  manualStart('dy',x.line==='BGO'?'BGO':'商务KTV');dlg.querySelector('details').open=true;dlg.querySelector('textarea').value=[x.topic,...parts,'待核对','无语-呆滞-破防'].join('|');return
+  manualStart('dy',x.line==='BGO'?'BGO':'商务KTV');dlg.querySelector('details').open=true;dlg.querySelector('textarea').value=[x.topic,...parts,'待核对','无语-呆滞-破防','单人兼容'].join('|');return
  }
  if(k==='load'){await refresh(v);dlg.close();return}
  if(k==='warehouse')return warehouse(v||'');
@@ -514,8 +514,11 @@ async function run(k,v,w){
  if(['find','prev','next'].includes(k)){page=k==='find'?0:Math.min(Math.max(0,Math.ceil(results.total/25)-1),Math.max(0,page+(k==='prev'?-1:1)));return search()}
  if(k==='use'){
   const x=selected;if(x.quality==='blocked')throw Error('该素材已列入禁用清单，请返回选择其他素材');
-  const first=pick==='base',at=first?0:t.split;
-  const layer={id:x.id,at,seconds:first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000,start:0,width:first?540:420,side:'中央',volume:x.audio&&!first?100:0,green:!first};
+  const first=pick==='base',index=t.layers.length-1,dual=t.copy.dialogue==='双人补刀';
+  const label=!first&&dual?(index===0?'我':'姐妹'):'',at=first||dual&&index===0?0:t.split;
+  const seconds=first?t.length:Math.round(Math.min(t.length-at,x.duration||1.8)*1000)/1000;
+  const side=first?'中央':dual?(index===0?'左':'右'):'中央';
+  const layer={id:x.id,at,seconds,audio_seconds:!first&&dual&&index===0?Math.min(t.split,seconds):seconds,start:0,width:first?540:310,size:'中',side,volume:x.audio&&!first?100:0,green:!first,label};
   return commit({op:'layers',layers:first?[layer,...t.layers.slice(1)]:[...t.layers,layer]},3)
  }
  if(k==='remove')return commit({op:'layers',layers:layers().filter((x,i)=>i!==+v)},3);

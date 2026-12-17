@@ -93,12 +93,20 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
         base.update(scope=bases[0]["scope"], kind=bases[0]["kind"], quality=review.effective(bases[0])["quality"])
         layers.append(base)
     if platform == "dy":
-        options = fixed.candidates(c, "绿幕", copy["action"], copy["mood"])
-        green = next((x for x in options if x.get("audio")), None)
-        if green:
-            layer = fixed.putlayer(green, "绿幕", split, min(green.get("duration") or 0, length - split, 3), 420, "中央", 100, True)
-            layer.update(kind=green["kind"], checked=green.get("checked", False), quality=review.effective(green)["quality"])
-            layers.append(layer)
+        dual = copy.get("dialogue") == "双人补刀"
+        specs = [("我", copy["action"], 0, length, "左", split)] if dual else [("", copy["action"], split, length - split, "中央", None)]
+        if dual:
+            specs.append(("姐妹", copy["partner_action"], split, length - split, "右", None))
+        used = {x["sha"] for x in bases[:1]}
+        for label, emotion, at, available, side, audio_seconds in specs:
+            options = fixed.candidates(c, "绿幕", emotion, copy["mood"])
+            green = next((x for x in options if x.get("audio") and x["sha"] not in used and
+                          min(x.get("duration") or 0, available) >= (max(2.8, split + .5) if label == "我" else .8)), None)
+            if green:
+                duration = min(green.get("duration") or 0, available) if label == "我" else min(green.get("duration") or 0, available, 3)
+                layer = fixed.putlayer(green, "绿幕", at, duration, 310, side, 100, True, label, size="中", audio_seconds=audio_seconds)
+                layer.update(kind=green["kind"], checked=green.get("checked", False), quality=review.effective(green)["quality"])
+                layers.append(layer);used.add(green["sha"])
     return bases, layers
 
 

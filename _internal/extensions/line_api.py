@@ -40,8 +40,8 @@ def marks(t,x):
     hobby=random.choice(['高尔夫','弹钢琴','徒步','摄影','游泳','看电影']) if not ok else ''
     t['tags']=m.labels(height,alias,hobby)
     t['coords']=[[.68,.3],[.27,.68]]
-def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0):
-    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
+def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0,size='中',audio_seconds=None):
+    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),audio_seconds=round(duration if audio_seconds is None else audio_seconds,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,size=size,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
 AUX=['绿幕']
 def candidates(c,role,action='',mood=''):
     rows=c.execute("select info from assets where role=? order by json_extract(info,'$.checked') desc,id",(role,)).fetchall()
@@ -72,31 +72,39 @@ def suggest(c,t,base=None):
     if typ=='图片':
         if not t.get('layers') or not t.get('tags') or t['layers'][0]['id']!=x['id']:marks(t,x)
         return layers
-    used={x['sha']};at=t['split']
-    visual=candidates(c,'绿幕',k['action'],k['mood'])
-    reaction=None
-    for v in visual:
-        if v['sha'] in used or not v.get('audio'):continue
-        duration=min(v['duration'] or 0,t['length']-at,3)
-        if duration<.2:continue
-        reaction=putlayer(v,'绿幕',at,duration,420,'中央',100,True)
-        reaction['match_reason']='固定程序按四类情绪索引匹配；只保留绿幕自带音效'
-        layers.append(reaction);used.add(v['sha']);break
-    if reaction:
-        t['match_notes'].append('情绪「'+k['action']+'」→ '+reaction['name']+'；绿幕原音效，未添加BGM或独立配音')
-    else:
-        t['match_notes'].append('未找到「'+k['action']+'」分类中可解码且带音效的绿幕')
+    used={x['sha']};at=t['split'];dual=k.get('dialogue')=='双人补刀'
+    specs=[('我',k['action'],0,t['length'],'左',t['split'])] if dual else [('',k['action'],at,t['length']-at,'中央',None)]
+    if dual:specs.append(('姐妹',k['partner_action'],at,t['length']-at,'右',None))
+    for label,emotion,start,available,side,audio_seconds in specs:
+        reaction=None
+        for v in candidates(c,'绿幕',emotion,k['mood']):
+            if v['sha'] in used or not v.get('audio'):continue
+            duration=min(v['duration'] or 0,available) if label=='我' else min(v['duration'] or 0,available,3)
+            minimum=max(2.8,at+.5) if label=='我' else .8
+            if duration<minimum:continue
+            reaction=putlayer(v,'绿幕',start,duration,310,side,100,True,label,size='中',audio_seconds=audio_seconds)
+            reaction['match_reason']='固定程序按角色和四情绪索引匹配；只保留该角色绿幕自带音效'
+            layers.append(reaction);used.add(v['sha']);break
+        if reaction:
+            t['match_notes'].append((label+'／' if label else '')+'情绪「'+emotion+'」→ '+reaction['name']+'；分时使用绿幕原音效')
+        else:
+            t['match_notes'].append('未找到'+(label+'／' if label else '')+'「'+emotion+'」分类中时长合格且带音效的绿幕')
     return layers
 def bounds(t,z,x):
     if not .1<=z['seconds']<=7 or not 0<=z['at']<=t['length']-.1 or not z['at']+z['seconds']<=t['length']+.01 or not 0<=z['start']<86400:fail('图层时间无效或超过片尾')
     if x['duration'] and z['start']+z['seconds']>x['duration']+.02:fail('素材区间超过原片时长，请缩短片段')
     if z['volume'] and not z['audio']:fail('未检测到音轨，请确认素材')
+    audio_seconds=float(z.get('audio_seconds',z['seconds']))
+    if not 0<audio_seconds<=z['seconds']+.001:fail('绿幕音效时长不能超过画面对应片段')
+    if z.get('size','中') not in m.GREEN_SIZES:fail('绿幕尺寸仅支持小、中、大三档')
     if not 0<=z['volume']<=100 or z['side'] not in ('左','右','中央') or not 72<=z['width']<=540 or len(z['label'])>8 or '\n' in z['label']:fail('图层参数不合法')
     a.safe_text(z['label'],{})
 def review(c,t,live=False):
     m.checkcopy(t['copy'])
     if not t.get('layers'):fail('素材不足，请在已锁定的板块目录放入底图')
-    seen=set()
+    seen=set();dual=t['copy'].get('dialogue')=='双人补刀'
+    green_layers=[z for z in t['layers'][1:] if z['role']=='绿幕']
+    if t['platform']=='dy' and len(green_layers)!=(2 if dual else 1):fail('双角色稿必须分别匹配“我”和“姐妹”两条不同绿幕' if dual else '旧稿必须保留一条对应情绪绿幕')
     for i,z in enumerate(t['layers']):
         x=b.row(c,z['id'])
         if x.get('quality')=='blocked':fail('素材已列入禁用清单，请更换后再质检')
@@ -105,11 +113,17 @@ def review(c,t,live=False):
         if i==0:primary(t,x)
         elif x['role']!='绿幕' or t['platform']=='xhs' or x['kind']!='视频' or not x['audio']:fail('抖音辅助图层必须是带音效的通用绿幕视频')
         if i and x['sha'] in seen:fail('同一文件不能重复叠加')
-        if i and x['role']=='绿幕' and x.get('scope')!=t['copy']['action']:fail('绿幕情绪分类与文案标签不一致，请打回素材')
+        if i and x['role']=='绿幕':
+            green_index=len([p for p in t['layers'][1:i+1] if p['role']=='绿幕'])-1
+            expected=t['copy']['partner_action'] if dual and green_index==1 else t['copy']['action']
+            if x.get('scope')!=expected:fail('绿幕情绪分类与对应角色标签不一致，请打回素材')
+            if dual and (z.get('label')!=('我' if green_index==0 else '姐妹') or z.get('side')!=('左' if green_index==0 else '右')):fail('双角色绿幕必须固定为我在左、姐妹在右')
         if i and x['role']=='绿幕' and z['volume']<=0:fail('当前方案只使用绿幕自带音效，绿幕音量必须大于 0')
         if live and not (x['rights']=='已核对' and x.get('proof') and b.PLAT[t['platform']] in x.get('usage','')):fail('来源授权或平台用途不齐，仅限内部试样')
         if x.get('labelRev',0)!=z.get('labelRev',0):fail('标注已更新，请重新匹配并复审')
         seen.add(x['sha']);bounds(t,z,x)
+    audio_segments=sorted((z['at'],z['at']+float(z.get('audio_seconds',z['seconds']))) for z in green_layers if z['volume']>0)
+    if any(audio_segments[i][0]<audio_segments[i-1][1]-.02 for i in range(1,len(audio_segments))):fail('两条绿幕音效必须分时播放，不能相互叠加')
     if t['platform']=='xhs':
         labels=t.get('tags',[])
         if len(labels) not in (1,2) or not re.fullmatch(r'身高 [12]\d\d [\u3400-\u9fffA-Za-z]{1,8}',labels[0]) or len(labels)==2 and not re.fullmatch(r'(兴趣|爱好) [\u3400-\u9fffA-Za-z]{1,8}',labels[1]):fail('标记需为身高加艺名，可选第二条兴趣，均不带标点')
@@ -128,7 +142,7 @@ def choose(c,t,arr):
             primary(t,x)
             if not t['layers'] or t['layers'][0]['id']!=x['id']:marks(t,x)
         elif x['role'] not in AUX:fail('辅助素材分类无效')
-        z=putlayer(x,x['role'],float(u['at']) if i else 0,float(u['seconds']) if i else t['length'],int(u['width']),u['side'],int(u['volume']),x['role']=='绿幕',str(u.get('label','')).strip(),float(u['start']))
+        z=putlayer(x,x['role'],float(u['at']) if i else 0,float(u['seconds']) if i else t['length'],int(u['width']),u['side'],int(u['volume']),x['role']=='绿幕',str(u.get('label','')).strip(),float(u['start']),size=str(u.get('size','中')),audio_seconds=float(u.get('audio_seconds',u['seconds'])))
         z['labelRev']=x.get('labelRev',0)
         layers.append(z)
     t['layers']=layers
@@ -181,9 +195,19 @@ def create(c,v):
         for line in v['custom'].splitlines():
             if not line.strip():continue
             cells=line.split('|')
-            if len(cells)!=5:fail('每行请写标题、两段文字、情绪、动作，用 | 分隔')
-            a1,a2,a3,a4,a5=cells
-            options.append(dict(title=a1,parts=[a2,a3],mood=a4,action=a5,body=a2+'，'+a3+'。',pace='短停再接',key=uid()))
+            if len(cells) not in (5,6):fail('双角色每行请写场景句、我台词、姐妹台词、我情绪、姐妹情绪；旧稿可另加单人兼容')
+            a1,a2,a3,a4,a5=cells[:5]
+            if plat=='dy' and len(cells)==5:
+                options.append(dict(title=a1,parts=[a2,a3],mood=m.EMOTION_MOOD.get(a4,''),action=a4,
+                                    dialogue='双人补刀',partner_action=a5,partner_mood=m.EMOTION_MOOD.get(a5,''),
+                                    body='我：'+a2+'；姐妹：'+a3+'。',pace='短停再接',key=uid()))
+            elif plat=='dy' and cells[5]=='单人兼容':
+                options.append(dict(title=a1,parts=[a2,a3],mood=a4,action=a5,dialogue='单人兼容',
+                                    body=a2+'，'+a3+'。',pace='短停再接',key=uid()))
+            elif plat=='xhs' and len(cells)==5:
+                options.append(dict(title=a1,parts=[a2,a3],mood=a4,action=a5,dialogue='单人兼容',
+                                    body=a2+'，'+a3+'。',pace='短停再接',key=uid()))
+            else:fail('抖音旧稿第六段只能写单人兼容；小红书仍使用原五段格式')
     if len(options)<qty:fail('该板块独立运行，请补足本板块文案或调小数量')
     if v.get('custom') and len({tuple(x['parts']) for x in options})!=len(options):fail('同批包含重复文案')
     unique={}
@@ -245,6 +269,7 @@ def auto_execute(c,t,step):
         if not t['layers']:fail(t.get('reason') or '缺少本板块底图')
         roles={x['role'] for x in t['layers']}
         if t['platform']=='dy' and '绿幕' not in roles:fail('缺少「'+t['copy']['action']+'」分类的可用带音效绿幕，请先整理该情绪素材')
+        if t['platform']=='dy' and t['copy'].get('dialogue')=='双人补刀' and sum(x['role']=='绿幕' for x in t['layers'])!=2:fail('双角色稿缺少“我”或“姐妹”的对应情绪绿幕，且不能重复使用同一文件')
         t['state']='待质检'
     elif step==7:
         review(c,t)
@@ -321,7 +346,7 @@ def update(c,t,v):
     elif op in ('copy','time'):
         clear(t)
         if op=='copy':
-            z={k:str(v[k]).strip() for k in ('title','body','mood','action','pace','meme','reaction_type')}
+            z={k:str(v.get(k,t['copy'].get(k,''))).strip() for k in ('title','body','mood','action','pace','meme','reaction_type','dialogue','partner_action','partner_mood')}
             z['parts']=[v['p0'].strip(),v['p1'].strip()];m.checkcopy(z);t['copy'].update(z)
         else:
             t['length']=float(v['length']);t['split']=float(v['split']);t['fade']=bool(v['fade'])
@@ -402,7 +427,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261218-U3.2-F15',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
+        return dict(version='20261218-U3.3-F16',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]

@@ -18,8 +18,9 @@ import line_assets as assets
 
 
 def candidate(board="BGO"):
-    return {"title": board + "候场反转", "body": "领队刚举手，全组先笑了。",
+    return {"title": board + "候场反转", "body": "我：领队刚举手；姐妹：全组先笑了。",
             "parts": ["领队刚举手", "全组先笑了"], "mood": "欢快", "action": "手舞足蹈",
+            "dialogue": "双人补刀", "partner_action": "笑-憋笑-吃瓜", "partner_mood": "憋笑",
             "pace": "短停再接", "meme": "情绪反差", "reaction_type": "通用绿幕", "source": "unit-test"}
 
 
@@ -62,6 +63,19 @@ class ControlledAgentTests(unittest.TestCase):
         self.assertFalse(result["approved"])
         self.assertIn("COPY_UNSAFE", {x["code"] for x in result["issues"]})
 
+    def test_dual_copy_requires_short_progressive_lines(self):
+        repeated = candidate()
+        repeated["parts"] = ["同一句话", "同一句话"]
+        repeated["body"] = "我：同一句话；姐妹：同一句话。"
+        result = agents.copy_agent("BGO", "dy", repeated)
+        self.assertFalse(result["approved"])
+        self.assertIn("COPY_NOT_PROGRESSIVE", {x["code"] for x in result["issues"]})
+        long_line = candidate()
+        long_line["parts"][1] = "这句台词超过七字"
+        result = agents.copy_agent("BGO", "dy", long_line)
+        self.assertFalse(result["approved"])
+        self.assertIn("COPY_PARTS", {x["code"] for x in result["issues"]})
+
     def test_storyboard_has_no_asset_identity(self):
         result = agents.storyboard_agent("BGO", "dy", candidate())
         self.assertTrue(result["approved"], result["issues"])
@@ -86,8 +100,10 @@ class ControlledAgentTests(unittest.TestCase):
             layer = api.putlayer(base, "底图", 0, 5.5, 540, "中央", 0)
             layer.update(scope=base["scope"], kind=base["kind"])
             green = media(Path(tmp), "green.mp4", "绿幕", "手舞足蹈")
-            foreground = api.putlayer(green, "绿幕", 2.3, 3, 300, "中央", 100, True)
-            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer, foreground]}
+            foreground = api.putlayer(green, "绿幕", 0, 2.3, 310, "左", 100, True, "我", audio_seconds=2.3)
+            partner = media(Path(tmp), "partner.mp4", "绿幕", "笑-憋笑-吃瓜")
+            punchline = api.putlayer(partner, "绿幕", 2.3, 3.2, 310, "右", 100, True, "姐妹")
+            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer, foreground, punchline]}
             good = agents.quality_agent(task)
             self.assertTrue(good["approved"], good["issues"])
             self.assertFalse(good["can_publish"])
@@ -98,6 +114,19 @@ class ControlledAgentTests(unittest.TestCase):
             self.assertFalse(bad["approved"])
             self.assertIn("BASE_AUDIO", {x["code"] for x in bad["issues"]})
             self.assertIn("BASE_SCOPE", {x["code"] for x in bad["issues"]})
+
+    def test_dual_green_audio_cannot_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = media(Path(tmp), "base.mp4", "底图", "BGO/抖音")
+            layer = api.putlayer(base, "底图", 0, 5.5, 540, "中央", 0)
+            me = media(Path(tmp), "me.mp4", "绿幕", "手舞足蹈")
+            sister = media(Path(tmp), "sister.mp4", "绿幕", "笑-憋笑-吃瓜")
+            foreground = api.putlayer(me, "绿幕", 0, 3, 310, "左", 100, True, "我", audio_seconds=2.3)
+            punchline = api.putlayer(sister, "绿幕", 2.0, 3.2, 310, "右", 100, True, "姐妹")
+            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer, foreground, punchline]}
+            result = agents.quality_agent(task)
+            self.assertFalse(result["approved"])
+            self.assertIn("GREEN_AUDIO_OVERLAP", {x["code"] for x in result["issues"]})
 
     def test_visual_flags_return_to_material_not_publish(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,9 +153,9 @@ class ControlledAgentTests(unittest.TestCase):
 
     def test_model_storyboard_contract_and_fixed_timeline(self):
         plan = {"shots": [
-            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
+            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "欢快", "action": "手舞足蹈",
              "visual_need": "BGO底图", "audio_need": "底图原声静音"},
-            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "手舞足蹈",
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "憋笑", "action": "笑-憋笑-吃瓜",
              "reaction_type": "通用绿幕", "visual_need": "通用绿幕手舞足蹈", "audio_need": "绿幕自带音效"}]}
         result = agents.model_storyboard_agent("BGO", "dy", candidate(), plan, 5.5, 2.3)
         self.assertTrue(result["approved"], result["issues"])
@@ -279,11 +308,11 @@ class FixedProgramRegressionTests(unittest.TestCase):
         try:
             api.run_auto(key)
             task = self.read_task(key)
-            first_green = next(x["sha"] for x in task["layers"] if x["role"] == "绿幕")
+            first_green = [x["sha"] for x in task["layers"] if x["role"] == "绿幕"]
             self.assertEqual(task["state"], "内部已完成")
             self.assertEqual(task["auto"]["progress"], 100)
             self.assertEqual(task["auto"]["status"], "awaiting_review")
-            self.assertEqual([x["role"] for x in task["layers"]], ["底图", "绿幕"])
+            self.assertEqual([x["role"] for x in task["layers"]], ["底图", "绿幕", "绿幕"])
             self.assertTrue(task["result"]["internal"])
             self.assertTrue(task["internal_only"])
             self.assertFalse(task["qc"]["approved"])
@@ -298,11 +327,14 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 db.close()
             api.run_auto(key)
             task = self.read_task(key)
-            second_green = next(x["sha"] for x in task["layers"] if x["role"] == "绿幕")
+            second_green = [x["sha"] for x in task["layers"] if x["role"] == "绿幕"]
             self.assertEqual(first_green, second_green)
             self.assertEqual(task["auto"]["attempt"], 2)
             self.assertEqual(task["layers"][0]["volume"], 0)
             self.assertEqual(task["layers"][1]["volume"], 100)
+            self.assertEqual(task["layers"][2]["volume"], 100)
+            self.assertEqual(task["layers"][1]["audio_seconds"], task["split"])
+            self.assertEqual([task["layers"][1]["side"], task["layers"][2]["side"]], ["左", "右"])
         finally:
             api.finish = original_finish
 
@@ -361,10 +393,12 @@ class FixedProgramRegressionTests(unittest.TestCase):
             task = {"id": "shadow", "number": 1, "board": "BGO", "platform": "dy",
                     "copy": candidate(), "length": 5.5, "split": 2.3}
             layers = api.suggest(db, task)
-            self.assertEqual([x["role"] for x in layers], ["底图", "绿幕"])
+            self.assertEqual([x["role"] for x in layers], ["底图", "绿幕", "绿幕"])
             self.assertEqual(layers[1]["sha"], wanted["sha"])
+            self.assertEqual(layers[2]["sha"], other["sha"])
             self.assertEqual(layers[1]["volume"], 100)
             self.assertTrue(layers[1]["green"])
+            self.assertEqual((layers[1]["label"], layers[2]["label"]), ("我", "姐妹"))
 
     def test_platform_first_route_cuts_douyin_board_for_xhs(self):
         self.assertEqual(api.route_input({"platform": "dy", "board": "BGO"}), ("BGO", "dy"))
@@ -385,6 +419,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 schema(db)
                 insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
                 insert(db, media(assets.EMOTION_DIRS["手舞足蹈"], "green.mp4", "绿幕", "手舞足蹈"))
+                insert(db, media(assets.EMOTION_DIRS["笑-憋笑-吃瓜"], "partner.mp4", "绿幕", "笑-憋笑-吃瓜"))
                 db.execute("insert into meta values('sentinel',?)", (json.dumps({"keep": True}),))
         finally:
             db.close()
@@ -412,13 +447,14 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 schema(db)
                 insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
                 insert(db, media(assets.EMOTION_DIRS["手舞足蹈"], "green.mp4", "绿幕", "手舞足蹈"))
+                insert(db, media(assets.EMOTION_DIRS["笑-憋笑-吃瓜"], "partner.mp4", "绿幕", "笑-憋笑-吃瓜"))
         finally:
             db.close()
         before = hashlib.sha256(db_path.read_bytes()).hexdigest()
         plan = {"shots": [
-            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
+            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "欢快", "action": "手舞足蹈",
              "visual_need": "BGO底图", "audio_need": "底图原声静音"},
-            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "手舞足蹈",
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "憋笑", "action": "笑-憋笑-吃瓜",
              "reaction_type": "通用绿幕", "visual_need": "通用绿幕手舞足蹈", "audio_need": "绿幕自带音效"}]}
         result = agent_api.model_shadow({"board": "BGO", "platform": "dy", "candidate": candidate(),
                                          "storyboard": plan, "quality": {"issues": []}})

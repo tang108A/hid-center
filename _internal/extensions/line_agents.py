@@ -2,12 +2,13 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261218-U3.2-F15"
+VERSION = "20261218-U3.3-F16"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")
 AUX = ("绿幕",)
-LIMITS = {"title": 32, "body": 480, "mood": 12, "action": 14, "pace": 22, "meme": 20, "reaction_type": 12}
+LIMITS = {"title": 32, "body": 480, "mood": 12, "action": 14, "pace": 22, "meme": 20, "reaction_type": 12,
+          "dialogue": 12, "partner_action": 14, "partner_mood": 12}
 FORBIDDEN = re.compile(r"(?:稳赚|承诺收益|全网第一|必火|包过|百分百|绝对有效|[。？！、，]{3,}|加我|联系方式|评论.{0,4}联系|https?://)")
 
 
@@ -34,7 +35,18 @@ def _copy(board, platform, candidate):
         issues.append(problem("SCOPE_INVALID", "文案", "业务板块或平台无效"))
     if not isinstance(candidate, dict):
         return {}, issues + [problem("COPY_TYPE", "文案", "文案候选必须是 JSON 对象")]
-    z = {k: _text(candidate.get(k), k, issues) for k in LIMITS}
+    dual = candidate.get("dialogue") == "双人补刀"
+    z = {k: _text(candidate.get(k), k, issues) for k in LIMITS if k not in ("dialogue", "partner_action", "partner_mood")}
+    z["dialogue"] = candidate.get("dialogue") or "单人兼容"
+    if z["dialogue"] not in ("双人补刀", "单人兼容"):
+        issues.append(problem("DIALOGUE_INVALID", "文案", "对话结构仅支持双人补刀或旧稿单人兼容"))
+        dual = False
+    if dual:
+        z["partner_action"] = _text(candidate.get("partner_action"), "partner_action", issues)
+        z["partner_mood"] = _text(candidate.get("partner_mood"), "partner_mood", issues)
+    else:
+        z["partner_action"] = ""
+        z["partner_mood"] = ""
     parts = candidate.get("parts")
     if not isinstance(parts, list) or len(parts) != 2:
         issues.append(problem("COPY_PARTS", "文案", "分镜文案必须恰好两段"))
@@ -43,12 +55,14 @@ def _copy(board, platform, candidate):
         clean = []
         for value in parts:
             value = value.strip() if isinstance(value, str) else ""
-            if not value or len(value) > 16 or "\n" in value:
-                issues.append(problem("COPY_PARTS", "文案", "每段分镜须为 1 至 16 字且不含换行"))
+            if not value or len(value) > (7 if dual else 16) or "\n" in value:
+                issues.append(problem("COPY_PARTS", "文案", "双角色台词每句须为1至7字；旧稿每段至多16字"))
             clean.append(value)
         parts = clean
-    if z.get("reaction_type") != "通用绿幕" or z.get("action") not in EMOTIONS:
-        issues.append(problem("REACTION_INVALID", "文案", "反应类型须为通用绿幕，action 须为四类情绪之一"))
+        if dual and len(set(parts)) != 2:
+            issues.append(problem("COPY_NOT_PROGRESSIVE", "文案", "我和姐妹的台词不能重复，第二句必须补刀递进"))
+    if z.get("reaction_type") != "通用绿幕" or z.get("action") not in EMOTIONS or dual and z.get("partner_action") not in EMOTIONS:
+        issues.append(problem("REACTION_INVALID", "文案", "反应类型须为通用绿幕，双方 action 须为四类情绪之一"))
     if FORBIDDEN.search(" ".join([z.get("title", ""), z.get("body", ""), *parts])):
         issues.append(problem("COPY_UNSAFE", "文案", "文案含联系方式、过度承诺或异常标点"))
     z["parts"] = parts
@@ -73,13 +87,19 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
         length, split = 5.5, 2.3
     shots = []
     if z and len(z.get("parts", [])) == 2:
+        dual = z.get("dialogue") == "双人补刀"
         shots = [
-            {"seq": 1, "at": 0, "seconds": round(split - .18, 2), "text": z["parts"][0],
-             "mood": "铺垫", "visual_need": board + "底图", "audio_need": "底图原声静音"},
-            {"seq": 2, "at": split, "seconds": round(length - split, 2), "text": z["parts"][1],
-             "mood": z["mood"], "action": z["action"], "reaction_type": z["reaction_type"],
-             "visual_need": "通用绿幕／" + z["action"] + "／" + z["mood"],
-             "audio_need": "底图静音，仅保留绿幕自带音效"}
+            {"seq": 1, "at": 0, "seconds": round(split - .18, 2),
+             "text": ("我：" if dual else "") + z["parts"][0], "mood": z["mood"] if dual else "铺垫",
+             "action": z["action"], "reaction_type": z["reaction_type"],
+             "visual_need": board + "底图" + ("＋通用绿幕／我／" + z["action"] if dual else ""),
+             "audio_need": "底图静音" + ("，仅保留“我”绿幕自带音效" if dual else "")},
+            {"seq": 2, "at": split, "seconds": round(length - split, 2),
+             "text": ("姐妹：" if dual else "") + z["parts"][1],
+             "mood": z["partner_mood"] if dual else z["mood"],
+             "action": z["partner_action"] if dual else z["action"], "reaction_type": z["reaction_type"],
+             "visual_need": "通用绿幕／" + ("姐妹／" + z["partner_action"] if dual else z["action"] + "／" + z["mood"]),
+             "audio_need": "底图静音，仅保留" + ("“姐妹”绿幕自带音效，与前段分时播放" if dual else "绿幕自带音效")}
         ]
     result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
                       fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
@@ -136,6 +156,8 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
     result["issues"].extend(validate_storyboard_plan(result)["issues"])
     try:
         if len(shots) == 2:
+            if z.get("dialogue") == "双人补刀" and (shots[0].get("action") != z.get("action") or shots[1].get("action") != z.get("partner_action")):
+                result["issues"].append(problem("MODEL_ROLE_EMOTION", "素材", "模型分镜必须分别使用我和姐妹的情绪标签"))
             if abs(shots[1]["at"] - float(split)) > .03:
                 result["issues"].append(problem("MODEL_SPLIT", "渲染", "第二段入点必须等于固定时间线的分段点"))
             if abs(shots[0]["seconds"] + shots[1]["seconds"] + .18 - float(length)) > .04:
@@ -222,7 +244,7 @@ def quality_agent(task):
         issues.append(problem("BASE_MISSING", "素材", "缺少底图"))
         layers = []
     expected_scope = str(board) + "/" + ("抖音" if platform == "dy" else "小红书")
-    seen = set()
+    seen = set();dual = z.get("dialogue") == "双人补刀";green_index = -1
     for i, layer in enumerate(layers):
         if not isinstance(layer, dict):
             issues.append(problem("LAYER_TYPE", "素材", "图层必须是 JSON 对象"))
@@ -243,8 +265,13 @@ def quality_agent(task):
         if sha:
             seen.add(sha)
         if layer.get("role") == "绿幕":
-            if layer.get("scope") != z.get("action"):
-                issues.append(problem("REACTION_ACTION", "素材", "绿幕情绪分类与文案标签不一致"))
+            green_index += 1
+            expected = z.get("partner_action") if dual and green_index == 1 else z.get("action")
+            if layer.get("scope") != expected:
+                issues.append(problem("REACTION_ACTION", "素材", "绿幕情绪分类与对应角色标签不一致"))
+            if dual and (layer.get("label") != ("我" if green_index == 0 else "姐妹") or
+                         layer.get("side") != ("左" if green_index == 0 else "右")):
+                issues.append(problem("GREEN_ROLE_POSITION", "素材", "双角色绿幕必须固定为我在左、姐妹在右"))
             try:volume = float(layer.get("volume", 0))
             except (TypeError, ValueError, OverflowError):volume = 0
             if layer.get("kind") != "视频" or not layer.get("audio") or volume <= 0:
@@ -267,6 +294,15 @@ def quality_agent(task):
     roles = {x.get("role") for x in layers if isinstance(x, dict)}
     if platform == "dy" and "绿幕" not in roles:
         issues.append(problem("GREEN_MISSING", "素材", "缺少对应情绪且带音效的通用绿幕"))
+    green_layers = [x for x in layers if isinstance(x, dict) and x.get("role") == "绿幕"]
+    if platform == "dy" and len(green_layers) != (2 if dual else 1):
+        issues.append(problem("GREEN_ROLE_MISSING", "素材", "双角色稿必须分别匹配我和姐妹两条不同绿幕" if dual else "旧稿必须保留一条绿幕"))
+    try:
+        audio_segments = sorted((float(x.get("at", 0)), float(x.get("at", 0)) + float(x.get("audio_seconds", x.get("seconds", 0)))) for x in green_layers if float(x.get("volume", 0)) > 0)
+        if any(audio_segments[i][0] < audio_segments[i-1][1] - .02 for i in range(1, len(audio_segments))):
+            issues.append(problem("GREEN_AUDIO_OVERLAP", "渲染", "两条绿幕音效必须分时播放，不能相互叠加"))
+    except (TypeError, ValueError, OverflowError):
+        issues.append(problem("GREEN_AUDIO_TIME", "渲染", "绿幕音效时间无效"))
     visual_flags = task.get("visual_flags", {})
     if isinstance(visual_flags, dict):
         for layer in layers:
