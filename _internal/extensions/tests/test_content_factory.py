@@ -108,6 +108,49 @@ class ControlledAgentTests(unittest.TestCase):
             issue = next(x for x in result["issues"] if x["code"] == "VISUAL_FLAG")
             self.assertEqual(issue["node"], "素材")
             self.assertFalse(result["publish_action"])
+    def test_legacy_candidate_is_in_memory_and_explicit(self):
+        old = candidate()
+        del old["meme"]
+        del old["reaction_type"]
+        normalized, filled = agent_api.legacy_candidate(old, True)
+        self.assertEqual(set(filled), {"meme", "reaction_type"})
+        self.assertEqual(normalized["reaction_type"], "宠物动态")
+        self.assertNotIn("meme", old)
+        unchanged, filled = agent_api.legacy_candidate(old, False)
+        self.assertIs(unchanged, old)
+        self.assertEqual(filled, [])
+
+    def test_model_storyboard_contract_and_fixed_timeline(self):
+        plan = {"shots": [
+            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
+             "visual_need": "BGO底图", "audio_need": "底图原声静音"},
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "跳舞",
+             "reaction_type": "宠物动态", "visual_need": "宠物跳舞", "audio_need": "欢快地配音"}]}
+        result = agents.model_storyboard_agent("BGO", "dy", candidate(), plan, 5.5, 2.3)
+        self.assertTrue(result["approved"], result["issues"])
+        self.assertTrue(result["external_model"])
+        plan["shots"][1]["path"] = "D:/not-allowed.mp4"
+        plan["shots"][1]["at"] = 1.2
+        result = agents.model_storyboard_agent("BGO", "dy", candidate(), plan, 5.5, 2.3)
+        codes = {x["code"] for x in result["issues"]}
+        self.assertIn("AGENT_ASSET_IDENTITY", codes)
+        self.assertIn("MODEL_SPLIT", codes)
+        self.assertFalse(result["approved"])
+
+    def test_model_quality_cannot_override_fixed_safety(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = media(Path(tmp), "base.mp4", "底图", "BGO/抖音")
+            layer = api.putlayer(base, "底图", 0, 5.5, 540, "中央", 20)
+            layer.update(scope=base["scope"], kind=base["kind"])
+            task = {"board": "BGO", "platform": "dy", "copy": candidate(), "layers": [layer]}
+            report = {"approved": True, "can_publish": True, "issues": [
+                {"code": "MODEL_NOTE", "node": "文案", "severity": "warning", "message": "建议缩短第二句"}]}
+            result = agents.model_quality_agent(task, report)
+            self.assertIn("BASE_AUDIO", {x["code"] for x in result["issues"]})
+            self.assertFalse(result["approved"])
+            self.assertFalse(result["can_publish"])
+            self.assertFalse(result["publish_action"])
+            self.assertEqual(result["model_issues_accepted"], 1)
 
 
 class MaterialReviewTests(unittest.TestCase):
@@ -223,6 +266,30 @@ class FixedProgramRegressionTests(unittest.TestCase):
             self.assertIn("sentinel", assets.meta(db, "bgm_use", {}))
         finally:
             db.close()
+    def test_model_shadow_validates_without_database_writes(self):
+        db_path = assets.STORE / "desk.db"
+        db = sqlite3.connect(db_path)
+        try:
+            with db:
+                schema(db)
+                insert(db, media(assets.FIXED["BGO/抖音"], "base.mp4", "底图", "BGO/抖音"))
+                insert(db, media(self.root, "voice.mp3", "配音"))
+        finally:
+            db.close()
+        before = hashlib.sha256(db_path.read_bytes()).hexdigest()
+        plan = {"shots": [
+            {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "铺垫", "action": "等待",
+             "visual_need": "BGO底图", "audio_need": "底图原声静音"},
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "欢快", "action": "跳舞",
+             "reaction_type": "宠物动态", "visual_need": "宠物跳舞", "audio_need": "欢快地配音"}]}
+        result = agent_api.model_shadow({"board": "BGO", "platform": "dy", "candidate": candidate(),
+                                         "storyboard": plan, "quality": {"issues": []}})
+        self.assertEqual(hashlib.sha256(db_path.read_bytes()).hexdigest(), before)
+        self.assertTrue(result["copy"]["external_model"])
+        self.assertTrue(result["storyboard"]["approved"], result["storyboard"]["issues"])
+        self.assertFalse(result["published"])
+        self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "bgm_history": 0})
+        self.assertTrue(result["model"]["validated_by_fixed_program"])
 
 
 if __name__ == "__main__":

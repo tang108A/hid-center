@@ -317,7 +317,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261217-U3.2-F11.1',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
+        return dict(version='20261217-U3.2-F12',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.DESK),folders={k:str(v) for k,v in b.FIXED.items()},copy_dir=str(b.COPY),voice_dir=str(b.VOICE),bgm_history=b.meta(c,'bgm_use',{}),out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]

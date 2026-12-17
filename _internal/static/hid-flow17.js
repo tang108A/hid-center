@@ -18,7 +18,7 @@ async function request(url,v){
  const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
 }
 const api=(k,v)=>request(base+k,v),agentApi=(k,v)=>request(agentBase+k,v);
-let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,unsaved=false,agentResult=null;
+let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,unsaved=false,agentResult=null,modelStatus=null,modelInfo=null;
 const $=q=>host.querySelector(q), val=k=>dlg.querySelector('[name="'+k+'"]')?.value||'',yes=k=>!!dlg.querySelector('[name="'+k+'"]')?.checked;
 const action=async v=>api('apply',{id:t?.id,rev:t?.rev,...v});
 const play=(x,final=false)=>{const src=base+'preview/'+(final?t.id+'?final=true':x.id);return ['图片','动图'].includes(x.kind)?'<img src="'+src+'" alt="素材预览">':['视频','音频'].includes(x.kind)?'<video controls preload="metadata" crossorigin="use-credentials" playsinline src="'+src+'"></video>':note('保留原件，未作为可用画面')};
@@ -218,7 +218,7 @@ function issueList(items,empty='没有发现结构性问题，仍需人工实看
 }
 function inlineAdvice(kind){
  const names={copy:'文案建议',storyboard:'分镜建议',quality:'质检建议'},result=agentResult?.[kind];
- const summary=result?(kind==='quality'?(result.issues.length+' 条建议，不直接改任务'):result.approved?'结构校验通过，仍需人工复核':'发现需处理项，请查看详情'):'只读影子模式，不调用外部模型';
+ const summary=result?(kind==='quality'?(result.issues.length+' 条建议，不直接改任务'):result.approved?'结构校验通过，仍需人工复核':'发现需处理项，请查看详情'):'真实模型＋本地规则双通道，只读建议';
  return '<section class="wadvice-inline"><span><b>F11 '+names[kind]+'</b><small>'+esc(summary)+'</small></span>'+btn('查看建议','advice:'+kind)+'</section>'
 }
 function adviceCards(){
@@ -229,11 +229,46 @@ function adviceCards(){
  '<section class="wadvicecard" id="wadvice-storyboard"><header><b>05 · 分镜建议</b><em>'+(s.approved?'结构通过':'需处理')+'</em></header>'+(s.shots||[]).map(x=>'<article class="wshot"><b>'+esc(x.at)+' s · '+esc(x.text)+'</b>'+note('持续 '+x.seconds+' 秒　'+(x.mood||'')+' '+(x.action||'')+'\n画面需求：'+x.visual_need+'\n声音需求：'+x.audio_need)+'</article>').join('')+issueList(s.issues)+note('具体素材由固定程序从本板块索引匹配，建议区不提供素材路径。')+btn('打开 05 分镜','step:2')+'</section>'+
  '<section class="wadvicecard" id="wadvice-quality"><header><b>07 · 质检建议</b><em>'+(q.approved?'无阻断项':'有处理项')+'</em></header>'+note('当前底图分级：'+(agentResult.material_review?.base_quality||'未提供')+'。质检只给退回建议，不能通过、发布或改任务。')+issueList(q.issues)+btn('进入 07 人工质检','step:4')+'</section></div>'
 }
+function modelPanel(){
+ const s=modelStatus||{state:'loading',message:'正在检查真实模型登录状态…'};
+ if(s.state==='generating')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>生成中</em></header>'+note(s.message||'正在依次生成文案、分镜和质检建议，固定程序将逐层复核。')+btn('取消本次生成','model:cancel')+'</section>';
+ if(s.state==='ready')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>已登录 · '+esc(s.user)+'</em></header>'+sel('选择可用模型','model',s.selected,s.models.map(x=>[x.id,x.name?x.name+'（'+x.id+'）':x.id]))+note(s.message||'点击后才会调用模型；一次生成包含文案、分镜、质检三次请求。')+btn('生成真实模型建议','model:generate','accent')+'</section>';
+ if(s.state==='login_required')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>需要登录</em></header>'+note(s.message)+field('邮箱','email',s.email||'','email','autocomplete="email"')+(s.emailSent?field('邮箱验证码','otp','','text','inputmode="numeric" autocomplete="one-time-code"')+btn('验证并登录','model:verify','accent'):btn('发送邮箱验证码','model:send','accent'))+'</section>';
+ return '<section class="wmodel"><header><b>真实模型 Agent</b><em>'+(s.state==='no_models'?'无可用模型':'连接状态')+'</em></header>'+note(s.message||'正在检查模型状态…')+btn('重新检查','model:status')+'</section>';
+}
+function renderAdvice(focus='copy'){
+ const external=!!agentResult?.model?.enabled;
+ const source=external?'真实模型：'+esc(modelInfo?.model||'已选择')+'；结果已由本地固定程序再次校验。':'当前显示本地规则建议，尚未调用真实模型。';
+ modal('F11 受控建议 · 只读影子',note(source+' 本次写入：任务 0、事件 0、BGM 历史 0；不会自动采用或发布。')+modelPanel()+adviceCards(),btn('查看本地规则建议','advice:'+focus)+btn('关闭','close','accent'),true);
+ const card=$('#wadvice-'+focus);if(card)card.scrollIntoView({block:'start'})
+}
 async function showAdvice(focus='copy'){
  if(!t)return modal('F11 受控建议',note('请先选择一条现有任务。建议功能不会替你创建或修改任务。'),btn('关闭','close','accent'));
- agentResult=await agentApi('shadow',{board:t.board,platform:t.platform,candidate:t.copy,length:t.length,split:t.split,base_sha:t.layers?.[0]?.sha||'',tags:t.tags||[]});
- modal('F11 受控建议 · 只读影子',note('本地规则适配器，未调用外部模型。本次写入：任务 0、事件 0、BGM 历史 0；不会自动采用或发布。')+adviceCards(),btn('重新生成建议','advice:'+focus)+btn('关闭','close','accent'),true);
- const card=$('#wadvice-'+focus);if(card)card.scrollIntoView({block:'start'})
+ agentResult=await agentApi('shadow',{board:t.board,platform:t.platform,candidate:t.copy,length:t.length,split:t.split,base_sha:t.layers?.[0]?.sha||'',tags:t.tags||[],legacy_compat:true});
+ modelInfo=null;modelStatus={state:'loading',message:'正在检查真实模型登录状态…'};renderAdvice(focus);
+ try{modelStatus=await window.HIDAgentModel.status()}catch(e){modelStatus={state:'error',message:e.message||String(e)}}
+ if(dlg.open)renderAdvice(focus)
+}
+async function modelCommand(v){
+ if(v==='cancel')return window.HIDAgentModel.cancel();
+ if(v==='status'){modelStatus=await window.HIDAgentModel.status();return renderAdvice()}
+ if(v==='send'){
+  const email=val('email');modelStatus=await window.HIDAgentModel.sendEmail(email);modelStatus.email=email;return renderAdvice()
+ }
+ if(v==='verify'){
+  const email=val('email');modelStatus=await window.HIDAgentModel.verifyEmail(email,val('otp'));modelStatus.email=email;return renderAdvice()
+ }
+ if(v==='generate'){
+  window.HIDAgentModel.selectModel(val('model'));modelStatus={state:'generating',message:'正在生成文案，随后依次生成分镜和质检；请勿重复点击。'};renderAdvice();
+  try{
+   const common={board:t.board,platform:t.platform,length:t.length,split:t.split,base_sha:t.layers?.[0]?.sha||'',tags:t.tags||[]};
+   const generated=await window.HIDAgentModel.generateAll(t,agentResult,async(payload,external)=>agentApi(external?'model-shadow':'shadow',{...common,...payload}));
+   agentResult=generated.result;modelInfo={model:generated.model,usage:generated.usage};modelStatus=await window.HIDAgentModel.status();modelStatus.message='真实模型建议已生成并通过本地契约复核。';
+  }catch(e){
+   modelStatus=await window.HIDAgentModel.status();modelStatus.message=e.message||String(e);
+  }
+  return renderAdvice()
+ }
 }
 async function qualityBoard(){
  const x=await agentApi('material-reviews');
@@ -366,6 +401,7 @@ async function run(k,v,w){
  if(k==='feedback'){if(t?.package)await refresh(t.id);return feedback()}
  if(k==='inventory'||k==='help')return utilities(k);
  if(k==='advice')return showAdvice(v||'copy');
+ if(k==='model')return modelCommand(v);
  if(k==='quality')return qualityBoard();
  if(k==='reviewitem')return warehouse('','',v);
  if(k==='profile'){
@@ -415,6 +451,7 @@ async function run(k,v,w){
  if(ops[k]||k==='clone')return commit({...values(),op:k},({copy:2,time:3,match:3,render:5,accept:6,dry:6,handoff:6,clone:1})[k]??-1)
 }
 async function hit(op){
+ if(op==='model:cancel'){window.HIDAgentModel?.cancel();return}
  if(!op||lock)return;
  const cmd=op.split(':')[0];
  if(unsaved&&['feedback','step','prev','next','find','inspect','close','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
@@ -440,7 +477,7 @@ window.HIDFlow={
   hit(e.target.closest('[data-wf]')?.dataset.wf)
  });
  dlg.addEventListener('cancel',e=>{if(lock||unsaved&&!confirm('关闭并放弃未保存的修改？'))e.preventDefault()});
- dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(!['pin','role','q','board','platform'].includes(n))unsaved=true});
+ dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(!['pin','role','q','board','platform','email','otp','model'].includes(n))unsaved=true});
  dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find')});
  dlg.addEventListener('close',()=>{unsaved=false;dlg.innerHTML=''});
  window.addEventListener('resize',fit);

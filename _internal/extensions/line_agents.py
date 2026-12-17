@@ -1,8 +1,8 @@
-"""F11 controlled content agents. Advisory-only JSON; no I/O, models or task writes."""
+"""F12 controlled content agents. Advisory-only JSON; no task writes or publishing."""
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261217-U3.2-F11.1"
+VERSION = "20261217-U3.2-F12"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 REACTIONS = ("宠物动态", "魔改搞笑")
@@ -88,6 +88,95 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
     validation = validate_storyboard_plan(result)
     result["issues"].extend(validation["issues"])
     result["approved"] = not any(x["severity"] == "block" for x in result["issues"])
+    return result
+
+
+def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2.3):
+    """Validate an external model plan without trusting its approval or asset references."""
+    z, issues = _copy(board, platform, candidate)
+    raw = plan.get("shots") if isinstance(plan, dict) else plan
+    if not isinstance(raw, list):
+        issues.append(problem("MODEL_SHOTS_TYPE", "渲染", "模型分镜必须包含 shots 数组"))
+        raw = []
+    shots = []
+    for i, shot in enumerate(raw[:2], 1):
+        if not isinstance(shot, dict):
+            issues.append(problem("MODEL_SHOT_TYPE", "渲染", "模型分镜条目必须是 JSON 对象"))
+            continue
+        item = {}
+        for key, limit in (("text", 16), ("mood", 12), ("action", 14),
+                           ("visual_need", 100), ("audio_need", 100)):
+            value = shot.get(key)
+            value = value.strip() if isinstance(value, str) else ""
+            if not value or len(value) > limit or any(ord(x) < 32 for x in value):
+                issues.append(problem("MODEL_SHOT_FIELD", "渲染", "模型分镜字段为空、超长或含控制字符：" + key))
+            item[key] = value
+        item["seq"] = i
+        try:
+            item["at"] = float(shot["at"])
+            item["seconds"] = float(shot["seconds"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            item["at"], item["seconds"] = -1, -1
+            issues.append(problem("MODEL_SHOT_TIME", "渲染", "模型分镜缺少有效时间"))
+        if i == 2:
+            reaction = shot.get("reaction_type")
+            item["reaction_type"] = reaction
+            if reaction != z.get("reaction_type"):
+                issues.append(problem("MODEL_REACTION_MISMATCH", "素材", "模型分镜反应分支必须与文案一致"))
+        shots.append(item)
+    if len(raw) != 2 or len(shots) != 2:
+        issues.append(problem("SHOT_COUNT", "渲染", "真实模型分镜必须恰好两段"))
+    result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
+                      fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
+                                     "index_only": True, "allow_cross_board": False,
+                                     "allowed_reactions": list(REACTIONS)})
+    result["mode"], result["external_model"] = "model_shadow", True
+    raw_validation = validate_storyboard_plan({"shots": raw})
+    result["issues"].extend(x for x in raw_validation["issues"] if x["code"] == "AGENT_ASSET_IDENTITY")
+    result["issues"].extend(validate_storyboard_plan(result)["issues"])
+    try:
+        if len(shots) == 2:
+            if abs(shots[1]["at"] - float(split)) > .03:
+                result["issues"].append(problem("MODEL_SPLIT", "渲染", "第二段入点必须等于固定时间线的分段点"))
+            if abs(shots[0]["seconds"] + shots[1]["seconds"] + .18 - float(length)) > .04:
+                result["issues"].append(problem("MODEL_LENGTH", "渲染", "模型分镜总时长与固定片长不一致"))
+    except (TypeError, ValueError, OverflowError):
+        result["issues"].append(problem("MODEL_LENGTH", "渲染", "固定片长或分段点无效"))
+    result["approved"] = not any(x["severity"] == "block" for x in result["issues"])
+    return result
+
+
+def model_quality_agent(task, report, require_bgm=False):
+    """Model findings are additive; deterministic safety findings can never be removed."""
+    baseline = quality_agent(task, require_bgm)
+    issues = list(baseline["issues"])
+    raw = report.get("issues") if isinstance(report, dict) else None
+    if not isinstance(raw, list) or len(raw) > 20:
+        issues.append(problem("MODEL_QUALITY_TYPE", "渲染", "模型质检必须包含不超过 20 条的 issues 数组"))
+        raw = []
+    accepted = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            issues.append(problem("MODEL_QUALITY_ITEM", "渲染", "模型质检条目必须是 JSON 对象"))
+            continue
+        code = item.get("code", "")
+        node = item.get("node", "")
+        severity = item.get("severity", "")
+        message = item.get("message", "")
+        valid = (isinstance(code, str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_]{2,39}", code))
+                 and node in ("文案", "素材", "渲染") and severity in ("block", "warning", "manual")
+                 and isinstance(message, str) and bool(message.strip()) and len(message.strip()) <= 160
+                 and not any(ord(x) < 32 for x in message))
+        if not valid:
+            issues.append(problem("MODEL_QUALITY_ITEM", "渲染", "模型质检问题字段无效"))
+            continue
+        issues.append({"code": code, "node": node, "severity": severity,
+                       "message": message.strip(), "source": "model"})
+        accepted += 1
+    result = envelope("quality", issues, task_id_present=bool(task.get("id")),
+                      decision="advisory_only", mutations=[], publish_action=False,
+                      model_issues_accepted=accepted)
+    result["mode"], result["external_model"] = "model_shadow", True
     return result
 
 
@@ -193,10 +282,13 @@ def quality_agent(task, require_bgm=False):
 
 
 def contracts():
-    return {"schema": SCHEMA, "version": VERSION, "mode": "shadow_only",
+    return {"schema": SCHEMA, "version": VERSION, "mode": "shadow_and_model_shadow",
             "agents": {"copy": sorted(LIMITS) + ["parts", "source"],
                        "storyboard": ["seq", "at", "seconds", "text", "mood", "action", "reaction_type", "visual_need", "audio_need"],
                        "quality": ["code", "node", "severity", "message"]},
             "fixed_program": ["素材索引", "最终素材匹配", "渲染执行", "任务队列", "状态回写", "失败重试", "人工接管", "暂停", "作废", "发布调度"],
-            "guards": {"external_model": False, "task_writes": False, "asset_identity_from_agent": False,
-                       "cross_board": False, "automatic_publish": False, "wechat_reception_changed": False}}
+            "model_interface": {"sdk": "WorkBuddyCloud", "stream_only": True, "access_mode": "authenticated",
+                                "json_only": True, "manual_regenerate": True, "timeout_seconds": 60},
+            "guards": {"external_model": True, "task_writes": False, "asset_identity_from_agent": False,
+                       "cross_board": False, "automatic_publish": False, "wechat_reception_changed": False,
+                       "model_can_override_fixed_quality": False}}

@@ -19,6 +19,9 @@ _internal/extensions/tests/*
 _internal/static/*
 !_internal/static/hid-flow17.js
 !_internal/static/hid-flow17.css
+!_internal/static/hid-cloud-config.js
+!_internal/static/hid-agent-model.js
+!_internal/static/index.html
 
 # Defensive exclusions even if a path is explicitly added later.
 *.db

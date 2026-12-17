@@ -1,0 +1,243 @@
+
+<html lang="zh-CN" data-theme="cyber">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HID 多模态私域智能工作台 · 微信 / 抖音 / 小红书</title>
+  <link rel="stylesheet" href="/static/app.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-deck.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-wechat-addons.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-materials.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-production.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-content-upgrade.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-content-auto.css?v=20261216-F9" />
+  <link rel="stylesheet" href="/static/hid-profiles.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-publish.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-live-guard.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-unified.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-u2.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-ops.css?v=20261215-U3" />
+  <link rel="stylesheet" href="/static/hid-pipeline.css?v=20261216-F9">
+  <link rel="stylesheet" href="/static/hid-story.css?v=20261216-F9">
+  <link rel="stylesheet" href="/static/hid-flow17.css?v=20261217-2">
+  <link rel="stylesheet" href="/static/hid-cleanup.css?v=20261215-F2">
+</head>
+<body>
+  <canvas id="sciCanvas" aria-hidden="true"></canvas>
+
+  <!-- ==================== 分屏未来感登录舱 ==================== -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-portal">
+      <div class="portal-hero">
+        <div class="portal-badge"><span class="pulse-dot"></span>NEURAL HID MATRIX · v2.6</div>
+        <div class="portal-orb">
+          <div class="orb-ring r1"></div>
+          <div class="orb-ring r2"></div>
+          <div class="orb-core">HID</div>
+        </div>
+        <h2>三平台硬件智能指挥舱</h2>
+        <p>面向 10–20 台真机集群的新一代 USB-HID 硬件级自动化中枢，一屏统筹微信、抖音、小红书三平台业务。</p>
+        <div class="portal-features">
+          <div class="pf-item"><i class="dot-wx"></i><div><b>微信智能接待</b><span>红点防漏单 · AI 对话 · 群发与进群</span></div></div>
+          <div class="pf-item"><i class="dot-dy"></i><div><b>抖音矩阵发布</b><span>P0 探针 · 相册推流 · 动图 / 实况投递</span></div></div>
+          <div class="pf-item"><i class="dot-xhs"></i><div><b>小红书养号评论</b><span>无障碍直写评论 · 赞藏互动 · 防风控</span></div></div>
+        </div>
+      </div>
+
+      <form id="loginForm" class="login-card">
+        <div class="login-card-head">
+          <h1>接入指挥舱</h1>
+          <span>ACCESS AUTHENTICATION</span>
+        </div>
+        <p class="login-tip">请输入管理员密钥以建立加密控制会话。</p>
+        <label for="password">管理密钥</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="请输入管理密码..." required />
+        <div class="actions">
+          <button class="btn login-btn" type="submit">启动连接 · 进入工作台</button>
+        </div>
+        <p id="loginError" class="error"></p>
+        <div class="login-meta">
+          <span>USB-HID v1.5</span>
+          <span>中控 12.13 U2</span>
+          <span>eFuse 硬件加密</span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 全新悬浮顶部指挥舱（含独立抖音 & 小红书工作台） ==================== -->
+  <div id="appView" class="deck-shell hidden">
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="brand-emblem">
+          <div class="emblem-ring"></div>
+          <span>HID</span>
+        </div>
+        <div class="brand-info">
+          <strong>HID 三平台指挥舱</strong>
+          <span>WECHAT · DOUYIN · XHS</span>
+        </div>
+      </div>
+
+      <!-- 中央核心模式切换（直接包含 抖音矩阵 & 小红书矩阵） -->
+      <div class="mode-dock" role="tablist" aria-label="功能分区">
+        <button type="button" class="mode-btn active" data-group="monitor">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>态势监控</span>
+        </button>
+        <button type="button" class="mode-btn" data-group="wechat">
+          <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>微信接待</span>
+        </button>
+        <button type="button" class="mode-btn mode-studio" data-ext-page="studio">
+          <span class="dot-inline studio"></span>
+          <span>内容工厂</span>
+        </button>
+        <button type="button" class="mode-btn mode-dy" data-ext-page="douyin">
+          <span class="dot-inline dy"></span>
+          <span>抖音矩阵</span>
+        </button>
+        <button type="button" class="mode-btn mode-xhs" data-ext-page="xhs">
+          <span class="dot-inline xhs"></span>
+          <span>小红书矩阵</span>
+        </button>
+        <button type="button" class="mode-btn" data-group="system">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+          <span>系统内核</span>
+        </button>
+      </div>
+
+      <div class="tb-right">
+        <button id="cmdPaletteBtn" class="cmd-trigger" type="button" title="快捷搜索任意模块 (Ctrl+K)">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>直达</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <div class="hd-clock-box">
+          <span class="pulse-dot"></span>
+          <span id="hdClock" class="hd-clock">--:--:--</span>
+        </div>
+        <button id="ecoModeBtn" class="icon-btn" type="button" title="7×24 挂机节能模式（关闭背景动画省内存）">⚡</button>
+        <button id="fullscreenBtn" class="icon-btn" type="button" title="全屏指挥模式">⛶</button>
+        <button id="themeToggleBtn" class="btn secondary small" type="button">✦ 赛博深空</button>
+        <button id="logoutBtn" class="btn danger small" type="button">退出</button>
+      </div>
+    </header>
+
+    <!-- 第二层：悬浮子模块导航胶囊 -->
+    <div id="subbarWrap" class="subbar-wrap">
+      <div class="subbar">
+        <nav class="subnav" aria-label="子页面切换">
+          <!-- 分组 1：态势监控 -->
+          <button type="button" data-page="board" data-group="monitor" class="active"><span>总览看板</span></button>
+          <button type="button" data-page="devices" data-group="monitor"><span>设备矩阵</span></button>
+          <button type="button" data-page="live" data-group="monitor"><span>实时画面</span><i class="pill-tag live">LIVE</i></button>
+          <button type="button" data-page="shots" data-group="monitor"><span>截图回传</span></button>
+          <button type="button" data-page="tasks" data-group="monitor"><span>任务指令</span></button>
+          <button type="button" data-page="queue" data-group="monitor"><span>执行队列</span></button>
+
+          <!-- 分组 2：微信接待与群发 -->
+          <button type="button" data-page="recruiting" data-group="wechat"><span>自动接待</span><i class="pill-tag ai">AI</i></button>
+          <button type="button" data-page="inbox" data-group="wechat"><span>私信会话</span></button>
+          <button type="button" data-page="campaigns" data-group="wechat"><span>批量群发</span></button>
+          <button type="button" data-page="copies" data-group="wechat"><span>文案库</span></button>
+          <button type="button" data-page="materials" data-group="wechat"><span>媒体素材</span></button>
+
+          <!-- 分组 3：系统内核 -->
+          <button type="button" data-page="logs" data-group="system"><span>运行日志</span></button>
+          <button type="button" data-page="ai" data-group="system"><span>AI 接口</span></button>
+        </nav>
+
+        <!-- 三平台一键切换胶囊 -->
+        <div class="platform-strip">
+          <button type="button" class="pf-pill wx" data-jump="recruiting"><i></i>微信</button>
+          <button type="button" class="pf-pill dy" data-ext-jump="douyin"><i></i>抖音</button>
+          <button type="button" class="pf-pill xhs" data-ext-jump="xhs"><i></i>小红书</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主工作画布 -->
+    <main class="deck-main">
+      <div class="hero-strip">
+        <div class="hero-left">
+          <div class="hero-radar" aria-hidden="true"></div>
+          <div>
+            <div class="hero-title-row">
+              <h1 id="pageTitle">看板</h1>
+              <span class="hero-badge">统一版 · 12.13 U2</span>
+            </div>
+            <div id="pageSubtitle" class="hero-sub">实时监控多台真机集群心跳、三平台互斥总闸与多模态内容生产</div>
+          </div>
+        </div>
+        <!-- 三平台总闸互斥控制器（常驻） -->
+        <div class="mutex-gate-bar" id="mutexGateBar" aria-label="三平台总闸互斥">
+          <span class="gate-label">总闸互斥：</span>
+          <button type="button" class="gate-btn" data-gate="wechat">🟢 微信模式</button>
+          <button type="button" class="gate-btn" data-gate="douyin">🎵 抖音模式</button>
+          <button type="button" class="gate-btn" data-gate="xhs">📕 小红书模式</button>
+          <button type="button" class="gate-btn gate-pause" data-gate="paused">⛔ 全部暂停</button>
+        </div>
+      </div>
+
+      <div class="pages-stage">
+        <!-- 原生 13 页面 -->
+        <section id="page-board"></section>
+        <section id="page-devices" class="hidden"></section>
+        <section id="page-tasks" class="hidden"></section>
+        <section id="page-copies" class="hidden"></section>
+        <section id="page-queue" class="hidden"></section>
+        <section id="page-shots" class="hidden"></section>
+        <section id="page-campaigns" class="hidden"></section>
+        <section id="page-inbox" class="hidden"></section>
+        <section id="page-materials" class="hidden"></section>
+        <section id="page-live" class="hidden"></section>
+        <section id="page-logs" class="hidden"></section>
+        <section id="page-recruiting" class="hidden"></section>
+        <section id="page-ai" class="hidden"></section>
+
+        <!-- 新增独立业务平台页：多模态内容工厂 / 抖音矩阵 / 小红书矩阵 -->
+        <section id="page-studio" class="hidden"></section>
+        <section id="page-douyin" class="hidden"></section>
+        <section id="page-xhs" class="hidden"></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Ctrl+K 快捷直达指令面板 -->
+  <div id="cmdModal" class="cmd-modal hidden" role="dialog" aria-modal="true" aria-label="快捷直达">
+    <div class="cmd-box">
+      <div class="cmd-input-row">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="cmdSearchInput" type="text" placeholder="输入模块名称（如：抖音、小红书、画面、设备、接待、日志...）" autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div id="cmdResults" class="cmd-results"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js?v=20261215-U3"></script>
+  <script src="/static/hid-social.js?v=20261215-U3"></script>
+  <script src="/static/hid-deck.js?v=20261215-U3"></script>
+  <script src="/static/hid-wechat-addons.js?v=20261215-U3"></script>
+  <script src="/static/hid-materials.js?v=20261215-F2"></script>
+  <script src="/static/hid-production.js?v=20261215-U3"></script>
+  <script src="/static/hid-content-upgrade.js?v=20261216-F6"></script>
+  <script src="/static/hid-drafts.js?v=20261216-F7"></script>
+  <script src="/static/hid-story.js?v=20261217-2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <script src="/static/hid-cloud-config.js?v=20261217-F12"></script>
+  <script src="/static/hid-agent-model.js?v=20261217-F12"></script>
+  <script src="/static/hid-flow17.js?v=20261217-F12"></script>
+  <script src="/static/hid-pipeline.js?v=20261217-2"></script>
+  <script src="/static/hid-content-auto.js?v=20261216-F9"></script>
+  <script src="/static/hid-profiles.js?v=20261215-U3"></script>
+  <script src="/static/hid-publish.js?v=20261215-U3"></script>
+  <script src="/static/hid-live-guard.js?v=20261215-U3"></script>
+  <script src="/static/hid-unified.js?v=20261215-U3"></script>
+  <script src="/static/hid-u2.js?v=20261215-U3"></script>
+  <script src="/static/hid-cleanup.js?v=20261215-F2"></script>
+  <script src="/static/hid-ops.js?v=20261215-U3"></script>
+</body>
+</html>
