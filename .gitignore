@@ -12,15 +12,18 @@ _internal/extensions/*
 !_internal/extensions/line_agents.py
 !_internal/extensions/line_agent_api.py
 !_internal/extensions/line_review.py
+!_internal/extensions/lifecycle.py
 !_internal/extensions/tests/
 _internal/extensions/tests/*
 !_internal/extensions/tests/test_content_factory.py
+!_internal/extensions/tests/test_lifecycle.py
 !_internal/static/
 _internal/static/*
 !_internal/static/hid-flow17.js
 !_internal/static/hid-flow17.css
 !_internal/static/hid-cloud-config.js
 !_internal/static/hid-agent-model.js
+!_internal/static/hid-lifecycle.js
 !_internal/static/index.html
 
 # Defensive exclusions even if a path is explicitly added later.

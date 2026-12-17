@@ -739,6 +739,9 @@ import content_auto_api
 import u2_verify,u2_review
 u2_verify.install(app,require_browser_admin,APP_DB)
 u2_review.install(app,require_browser_admin,APP_DB)
+import lifecycle
+LIFECYCLE = lifecycle.LifecycleManager(HOME, MAIN)
+LIFECYCLE.install(app, require_browser_admin)
 
 @app.middleware("http")
 async def local_guard(request, call_next):
@@ -786,7 +789,7 @@ def unified_status(request:Request):
         campaigns=[dict(x) for x in db.execute("""select c.id,count(*) pending from campaigns c join chat_groups g on g.campaign_id=c.id where c.status='active' and g.status in ('pending','running') group by c.id""")]
         queued,late=db.execute("""select count(*),coalesce(sum(julianday('now')-julianday(created_at)>2.0/1440),0) from commands where status in ('queued','delivered')""").fetchone()
         drafts={k:dict(db.execute("""select count(*) total,coalesce(sum(status='album_saved'),0) saved,coalesce(sum(status in ('failed','media_failed')),0) failed from content_drafts where platform=?""",(k,)).fetchone()) for k in ("douyin","xhs")}
-    return dict(version="20261217-U3.2-F13",inbox=counts,closed=closed,saved=saved,manual=mode,
+    return dict(version="20261218-U3.2-F14",inbox=counts,closed=closed,saved=saved,manual=mode,
                 campaigns=campaigns,queued=queued,late=late,drafts=drafts,
                 skipped=skipped,reviewed=reviewed,open_reviews=open_reviews,no_friend=suspect,session=list(MAIN_CLIENT.sessions))
 
@@ -798,7 +801,7 @@ async def http_error(_: Request, exc: HTTPException):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version":"20261217-U3.2-F13","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13"],"story_version":story_api.VER,"story_rules":"W2"}
+    return {"ok": True, "version":"20261218-U3.2-F14","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14"],"story_version":story_api.VER,"story_rules":"W2"}
 
 
 @app.get("/api/admin/campaign-schedule")
@@ -946,6 +949,7 @@ if __name__ == "__main__":
             bound.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
             bound.bind(("127.0.0.1",PORT))
             server=uvicorn.Server(uvicorn.Config(app,host="127.0.0.1",port=PORT,log_level="warning",access_log=False,log_config=None))
+            LIFECYCLE.bind_server(server)
             server.run(sockets=[bound])
     except Exception:
         target = HOME / "data" / "wechat_addons_startup.log"
