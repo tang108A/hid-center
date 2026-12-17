@@ -18,6 +18,7 @@
 #wmodal footer{border-bottom:none;border-top:1px solid #375674}
 #wmodal .werror{color:#ffd597;min-width:90px;max-height:68px;overflow:auto;overflow-wrap:anywhere}
 #wmodal .wgroup{align-items:end;flex-wrap:wrap;margin:8px 0 12px}
+#wmodal #wboardfield{display:flex;flex:1;min-width:180px}#wmodal #wboardfield[hidden]{display:none}
 #wmodal label{display:flex;flex-direction:column;gap:5px;color:#cbe1f9;min-width:0;flex:1;margin:8px 0;font-size:13px}
 #wmodal .wgroup label{margin:0}
 #hid-line #w17 :is(input,select,textarea){width:100%;padding:8px;border-radius:7px;line-height:1.35;font-size:14px;background:#0a1d36;color:#f3f8ff;color-scheme:dark}

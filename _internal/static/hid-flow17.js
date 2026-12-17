@@ -39,7 +39,7 @@ const boardIcon='M3 7l9-5 9 5-9 5z M3 12l9 5 9-5 M3 17l9 5 9-5';
 const networkIcon='M10 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 10l6-4m-6 8 6 4';
 const tuneIcon='M3 6h4m4 0h10M3 12h11m4 0h3M3 18h4m4 0h10M7 4h4v4H7zM14 10h4v4h-4zM7 16h4v4H7z';
 const steps=[
- ['开始任务','step:0',symbols[0]],['业务板块','branch:board',boardIcon],['发布平台','branch:platform',networkIcon],
+ ['开始任务','step:0',symbols[0]],['发布平台','branch:platform',networkIcon],['业务板块','branch:board',boardIcon],
  ['文案生成','step:1','M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M18 2l4 4-11 11-5 1 1-5zM15 5l4 4'],
  ['分镜时间线','step:2',symbols[2]],['素材匹配','step:3','M3 4h16v13H3z M3 15l5-6 4 5 2-2 5 5M14 8h1M7 21h15V9'],
  ['逐项质检','step:4',symbols[4]],['剪辑渲染','step:5','M3 7h18v14H3zM3 7l-1-3 17-3 1 3zM10 11l5 3-5 3z'],
@@ -72,16 +72,16 @@ function draw(){
  const hold=!!t&&(['unknown','failed','review','cancelled','skipped'].includes(receipt?.state)||['缺底图','渲染异常','转人工','已暂停','已作废'].includes(status)||status.startsWith('退回')||!(status in stageIndex));
  const locked=!t||['已暂停','已作废'].includes(status)||!!t.package;
  const hints={'内部待审':'请核对样片和素材授权','待匹配':'文案和分镜已保存，请选择底图','待质检':'请逐项核对画面与文案','待渲染':'质检已通过，可以渲染成片','待验片':'请检查画面与声音','待交接':'请先试运行，再交接待确认稿','待确认稿':'已交接，发布结果以回执为准','退回渲染':'渲染已退回，请先重新质检','已暂停':'恢复后可继续处理','已作废':'可另存文案或新建任务'};
- const hint=(t?.receipts?.[0]&&receiptLabel(t.receipts[0]))||(status==='退回渲染'?hints[status]:t?.reason||hints[status])||(t?'点击节点查看详情':'选择板块和平台，开始第一条内容');
+ const hint=(t?.receipts?.[0]&&receiptLabel(t.receipts[0]))||(status==='退回渲染'?hints[status]:t?.reason||hints[status])||(t?'点击节点查看详情':'先选发布平台；抖音再选业务板块，小红书进入独立图文');
  const node=([name,key,path],i)=>{
-  const n=i+1,cls=n===no?(hold?'stop':'here'):n<no?'done':'later';
-  const tag=n===no?(hold?status:'当前步骤'):n<no?'已走过':'待处理';
-  return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
+  const n=i+1,cut=n===3&&t?.platform!=='dy',cls=n===no?(hold?'stop':'here'):n<no?'done':'later';
+  const tag=cut?(t?.platform==='xhs'?'小红书独立图文，抖音业务不适用':'请先选择抖音，再开放业务板块'):n===no?(hold?status:'当前步骤'):n<no?'已走过':'待处理';
+  return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(cut?'disabled aria-disabled="true" ':'')+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
  };
- const chip=(k,name,amount,action)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(name+' · 共 '+amount+' 个选项，点击展开')+'"><span>'+esc(name)+'</span><i>'+amount+' 选 1</i>'+glyph('M6 9l6 6 6-6')+'</button>';
+ const chip=(k,name,amount,action,disabled=false)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(disabled?(t?.platform==='xhs'?'小红书独立图文，抖音业务板块不可选':'请先选择发布平台，抖音才开放业务板块'):name+' · 共 '+amount+' 个选项，点击展开')+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(name)+'</span><i>'+(disabled?(t?.platform==='xhs'?'已断开':'先选平台'):amount+' 选 1')+'</i>'+glyph('M6 9l6 6 6-6')+'</button>';
  const feature=(name,role)=>{
-  const picked=t?.layers?.find(x=>x.role===role),label=role==='配音'?'情绪配音':role==='背景音乐'?'热门BGM':role;
-  return '<button type="button" class="wproduceitem" data-wf="asset:'+role+'" title="'+esc(picked?picked.name:'点击选择或更换'+label)+'"><span>'+esc(label)+'</span><i>'+(picked?'已选':'可选')+'</i></button>'
+  const picked=t?.layers?.find(x=>x.role===role),label=role==='配音'?'情绪配音':role==='背景音乐'?'热门BGM':role,disabled=t?.platform==='xhs';
+  return '<button type="button" class="wproduceitem" data-wf="asset:'+role+'" title="'+esc(disabled?'小红书独立图文不使用抖音反应、配音或BGM分支':picked?picked.name:'点击选择或更换'+label)+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(label)+'</span><i>'+(disabled?'抖音专用':picked?'已选':'可选')+'</i></button>'
  };
  const missing=status==='缺底图'||status==='渲染异常';
  board.className=railOpen?'expanded':'';
@@ -95,7 +95,7 @@ function draw(){
  '<div class="wstage"><div class="wviewport"><div class="wflow" aria-label="十步内容流水线">'+
  '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>发布与回传</span></div>'+
  '<div class="wmain">'+steps.map(node).join('')+'</div>'+
- '<div class="woptions">'+chip('wboardpick',t?.board||'选板块',state.boards.length,'branch:board')+chip('wplatpick',ps[t?.platform]||'选平台',Object.keys(ps).length,'branch:platform')+'</div>'+
+ '<div class="woptions">'+chip('wplatpick',ps[t?.platform]||'先选平台',Object.keys(ps).length,'branch:platform')+chip('wboardpick',t?.platform==='xhs'?'抖音业务已断开':t?.board||'抖音再选板块',t?.platform==='dy'?state.boards.length:0,'branch:board',t?.platform!=='dy')+'</div>'+
  '<div class="wproduce"><button type="button" class="wproduceitem wmeme" data-wf="step:1"><span>07 文案梗</span><i>'+esc(t?.copy?.meme||'先生成')+'</i></button>'+feature('宠物动态','宠物动态')+feature('魔改搞笑','魔改搞笑')+feature('情绪配音','配音')+feature('热门BGM','背景音乐')+'</div>'+
  '<div class="wmodes">'+Object.entries(modes).map(([k,name])=>btn(name,'intent:'+k,t?.mode===k?'chosen':'')).join('')+'</div>'+
  '<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>'+
@@ -188,14 +188,15 @@ function fit(){
  svg.innerHTML=html
 }
 function branch(k){
+ if(k==='board'&&t?.platform!=='dy')return modal('03　业务板块未开放',note(t?.platform==='xhs'?'小红书进入独立图文流程，不选择 BGO 或商务 KTV，也不映射酒吧、包房话术。':'请先选择抖音；只有抖音才开放 BGO／商务 KTV 分叉。'),btn('先选发布平台','branch:platform','accent'));
  const selected=k==='board',entries=selected?state.boards.map(v=>[v,v]):Object.entries(ps);
  const list=entries.map(([id,name],i)=>{
-  const boardName=selected?id:t?.board||state.boards[0],plat=selected?t?.platform||'dy':id;
+  const boardName=selected?id:!selected&&id==='xhs'?'BGO':t?.board||state.boards[0],plat=selected?t?.platform||'dy':id;
   const active=t&&id===(selected?t.board:t.platform);
   const n=state.counts.filter(x=>x.scope===boardName+'/'+ps[plat]&&x.role==='底图').reduce((a,b)=>a+b.n,0);
-  return '<button type="button" class="wrow wchoice '+(active?'chosen':'')+'" data-wf="choose:'+k+':'+i+'"><b>'+esc(name)+'</b><small>'+esc(selected?ps[plat]:boardName)+' · '+(n?n+' 个底图':'缺底图，可先备文案')+'</small><em>'+(active?'当前组合':'按此新建')+' →</em></button>'
+  return '<button type="button" class="wrow wchoice '+(active?'chosen':'')+'" data-wf="choose:'+k+':'+i+'"><b>'+esc(name)+'</b><small>'+esc(selected?ps[plat]:id==='xhs'?'独立图文':boardName)+' · '+(n?n+' 个底图':'缺底图，可先备文案')+'</small><em>'+(active?'当前组合':'按此新建')+' →</em></button>'
  });
- modal(selected?'02　业务板块':'03　发布平台',note('选择后预填新任务，可再调整板块、平台和数量。已有任务保留原设置。')+list.join(''),btn('查看当前任务','step:0','',!t)+btn('新任务','new','accent'))
+ modal(selected?'03　业务板块':'02　发布平台',note(selected?'仅抖音进入此分叉：BGO 映射酒吧业务与酒吧话术，商务 KTV 映射包房业务与对应话术。':'先选发布平台。抖音再开放 BGO／商务 KTV；小红书直接切断该分叉。已有任务保留原设置。')+list.join(''),btn('查看当前任务','step:0','',!t)+btn('新任务','new','accent'))
 }
 function utilities(k){
  if(k==='inventory'){
@@ -203,7 +204,7 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('01–03　建立任务')+note('点板块和平台可切换组合，数字代表可选分支数。确认数量后生成文案与分镜。点任务标题查看批次、暂停或另存。')+title('04–06　制作内容')+note('逐个打开文案、分镜与素材。修改文案会清空本版选材与质检。缺少底图时请到素材仓核实板块目录。')+title('07–08　质检与渲染')+note('打回时选文案、素材或渲染并写明原因。退回渲染后先重新质检。转人工会保留原因。通过质检、渲染和验片后才可交接。')+title('09–10　执行与回传')+note('试运行、仅准备、私密提交为三种意向。先本机试运行，再交接待确认稿，手机操作在原发布台另行确认。回执只显示本稿关联记录。')+note('亮线表示已经走过的阶段，虚线指示可退回的环节。回执缺失或试运行均不代表发布成功。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('01–03　建立任务')+note('先选发布平台。抖音才开放 BGO／商务 KTV：BGO 是酒吧业务并映射酒吧话术，商务 KTV 映射包房话术；随后进入文案梗、反应素材、情绪配音和热门 BGM。小红书切断抖音业务分叉，只进入独立图文。点任务标题查看批次、暂停或另存。')+title('04–06　制作内容')+note('逐个打开文案、分镜与素材。修改文案会清空本版选材与质检。缺少底图时请到素材仓核实板块目录。')+title('07–08　质检与渲染')+note('打回时选文案、素材或渲染并写明原因。退回渲染后先重新质检。转人工会保留原因。通过质检、渲染和验片后才可交接。')+title('09–10　执行与回传')+note('试运行、仅准备、私密提交为三种意向。先本机试运行，再交接待确认稿，手机操作在原发布台另行确认。回执只显示本稿关联记录。')+note('亮线表示已经走过的阶段，虚线指示可退回的环节。回执缺失或试运行均不代表发布成功。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
@@ -302,23 +303,38 @@ async function refresh(id){
 function modal(h,body,foot='',wide=false){
  unsaved=false;
  dlg.className=wide?'big':'';
- dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+t.board+'　'+t.state:'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
+ dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+(t.platform==='xhs'?'独立图文':t.board)+'　'+t.state:'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
  if(!dlg.open)dlg.showModal();dlg.querySelector('main').scrollTop=0
 }
 function start(plat='',name=''){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
- modal('开始任务',title('确定业务板块和数量')+group(sel('板块','board',name||t?.board||'BGO',state.boards),sel('平台','platform',plat||t?.platform||'dy',Object.entries(ps)),field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder"></p>'+note('先生成标题、正文和分镜。每批最多 100 条，不自动渲染或发布。板块间不借底图。')+'<details><summary>使用自备文案或其他板块</summary>'+field('每行一条　标题 | 铺垫 | 反应 | 情绪 | 动作','custom','','area','placeholder="候场小记|舞台灯亮了|我也跟着跳了|欢快|跳舞"')+'</details>',btn('生成文案与分镜','create','accent'));path()
+ const platform=plat||t?.platform||'';
+ modal('01–03　开始任务',title('先选发布平台，再进入对应业务')+group(sel('发布平台','platform',platform,[['','请先选择平台'],...Object.entries(ps)]),'<span id="wboardfield">'+sel('业务板块（仅抖音）','board',name||(platform==='dy'?t?.board:'')||'BGO',state.boards)+'</span>',field('文案数量','qty',1,'number','min="1" max="100"'))+'<p id="wfolder" role="status"></p>'+note('抖音：BGO＝酒吧业务，商务 KTV＝包房业务，分别映射对应话术。小红书：独立图文，不开放上述选择。每批最多 100 条，不自动渲染或发布。')+'<details id="wcustom"><summary id="wcustomtitle">使用自备文案</summary>'+field('每行一条　标题 | 铺垫 | 反应 | 情绪 | 动作','custom','','area','placeholder="候场小记|舞台灯亮了|我也跟着跳了|欢快|跳舞"')+'</details>',btn('生成文案与分镜','create','accent'));path()
 }
 function path(){
- const scope=val('board')+'/'+ps[val('platform')],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
- $('#wfolder').textContent='锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
+ const platform=val('platform'),dy=platform==='dy',boardField=$('#wboardfield'),boardInput=dlg.querySelector('[name="board"]'),create=dlg.querySelector('[data-wf="create"]');
+ if(boardInput){
+  if(dy&&!boardInput.value)boardInput.value=boardInput.dataset.last||state.boards[0];
+  if(!dy){if(boardInput.value)boardInput.dataset.last=boardInput.value;boardInput.value=''}
+  boardInput.disabled=!dy;boardField.hidden=!dy;
+ }
+ if(create){create.disabled=!platform;create.textContent=platform==='xhs'?'生成小红书图文草稿':'生成文案与分镜'}
+ const custom=$('#wcustom'),customTitle=$('#wcustomtitle');if(custom&&platform==='xhs')custom.open=true;
+ if(customTitle)customTitle.textContent=platform==='xhs'?'小红书自备图文文案（必填，不调用抖音话术）':'使用自备文案';
+ if(!platform){$('#wfolder').textContent='请先选择发布平台；未选择前不会进入任何业务分支。';return}
+ if(!dy){
+  const scope='BGO/小红书',count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
+  $('#wfolder').textContent='小红书独立图文　·　BGO／商务 KTV 已禁选　·　锁定共享目录 '+(state.folders?.[scope]||state.base)+'　'+count+' 张图片';return
+ }
+ const scope=val('board')+'/'+ps[platform],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0),mapping=val('board')==='BGO'?'BGO＝酒吧业务 → 酒吧话术':'商务 KTV＝包房业务 → 包房话术';
+ $('#wfolder').textContent=mapping+' → 文案梗 → 宠物动态／魔改搞笑 → 情绪配音 → 热门 BGM\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
 }
 function queue(){
  modal('任务队列　'+state.tasks.length,group(field('搜索标题、板块或批次','term','','search'),sel('进度','status','',[['','全部'],...new Set(state.tasks.map(x=>x.status))]))+'<div id="wqueue"></div>',btn('新任务','new','accent'));queueList()
 }
 function queueList(){
  const list=state.tasks.filter(x=>(!val('status')||val('status')===x.status)&&[x.board,x.title,ps[x.platform],x.batch,x.id].join('').includes(val('term')));
- $('#wqueue').innerHTML=list.map(x=>'<button class="wrow" data-wf="load:'+x.id+'"><small>'+esc(x.board)+' / '+ps[x.platform]+'　'+x.n+'/'+x.qty+'</small><b>'+esc(x.title)+'</b><em>'+esc(x.status)+'</em></button>').join('')||note('没有符合条件的稿件')
+ $('#wqueue').innerHTML=list.map(x=>'<button class="wrow" data-wf="load:'+x.id+'"><small>'+esc(x.platform==='xhs'?'独立图文':x.board)+' / '+ps[x.platform]+'　'+x.n+'/'+x.qty+'</small><b>'+esc(x.title)+'</b><em>'+esc(x.status)+'</em></button>').join('')||note('没有符合条件的稿件')
 }
 function history(){
  modal('WorkBuddy 内容复核',title('4 条 W2 已退回')+Object.entries(state.wb.reviews).map(([id,x])=>'<details><summary>'+esc(x.name)+'　'+x.score+' 分　'+esc(x.verdict)+'</summary>'+note(x.reason)+note(x.audio)+note(x.advice)+btn('查看修订稿','load:'+state.tasks.find(y=>y.batch==='workbuddy-'+x.name.slice(0,-3))?.id)+'</details>').join('')+title('24 条故事　10 保留　14 重写')+state.wb.stories.map(x=>'<details><summary>'+esc(x.id+'　'+x.vote+'　'+x.captions[0].replace('\n',' / '))+'</summary>'+note(x.reason)+note(x.edit)+x.captions.map((s,i)=>btn('用第 '+(i+1)+' 句新建','wbcopy:'+x.id+':'+i)+note(s)).join('')+'</details>').join(''),btn('回到队列','queue'))
@@ -389,8 +405,15 @@ async function run(k,v,w){
   $('.wrail').outerHTML=rail();fit();$('.wfold').focus({preventScroll:true});return
  }
  if(k==='branch')return branch(v);
- if(k==='asset'){if(!t)return start();return warehouse(v,'aux')}
- if(k==='choose')return v==='board'?start('',state.boards[+w]):start(Object.keys(ps)[+w]);
+ if(k==='asset'){
+  if(!t)return start();
+  if(t.platform==='xhs')return modal('抖音业务分支不适用',note('小红书独立图文不使用宠物动态、魔改搞笑、情绪配音或热门 BGM 分支。'),btn('返回图文任务','step:0','accent'));
+  return warehouse(v,'aux')
+ }
+ if(k==='choose'){
+  if(v==='board'&&t?.platform!=='dy')return branch('board');
+  return v==='board'?start('dy',state.boards[+w]):start(Object.keys(ps)[+w])
+ }
  if(k==='records')return old('tool:records:all');
  if(k==='people')return old('people');
  if(k==='intent'){
@@ -412,7 +435,10 @@ async function run(k,v,w){
  const layer=t.layers[0];await action({...values(),op:'bind',id:layer.id,sha:layer.sha});
  return commit({op:'tag',shuffle:true},3)
  }
- if(k==='create')return commit({...values(),op:k,token},1);
+ if(k==='create'){
+  const input={...values(),op:k,token};if(input.platform==='xhs')delete input.board;
+  return commit(input,1)
+ }
  if(k==='step')return step(+v);
  if(k==='queue')return queue();
  if(k==='wb')return history();
@@ -478,7 +504,7 @@ window.HIDFlow={
  });
  dlg.addEventListener('cancel',e=>{if(lock||unsaved&&!confirm('关闭并放弃未保存的修改？'))e.preventDefault()});
  dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(document.activeElement===e.target&&!['pin','role','q','board','platform','email','otp','model'].includes(n))unsaved=true});
- dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find')});
+ dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find');if(['board','platform'].includes(e.target.name)&&$('#wfolder'))path()});
  dlg.addEventListener('close',()=>{unsaved=false;dlg.innerHTML=''});
  window.addEventListener('resize',fit);
  const observer=new ResizeObserver(fit);observer.observe(root);observer.observe(root.parentElement);

@@ -239,6 +239,17 @@ class FixedProgramRegressionTests(unittest.TestCase):
             history = assets.meta(db, "bgm_use", {})
             self.assertEqual(len(history), 2)
 
+    def test_platform_first_route_cuts_douyin_board_for_xhs(self):
+        self.assertEqual(api.route_input({"platform": "dy", "board": "BGO"}), ("BGO", "dy"))
+        self.assertEqual(api.route_input({"platform": "dy", "board": "商务KTV"}), ("商务KTV", "dy"))
+        custom = "图文测试|第一段|第二段|温和|点头"
+        board, plat = api.route_input({"platform": "xhs", "custom": custom})
+        self.assertEqual((board, plat), ("BGO", "xhs"))  # 共享03目录的旧索引键，不是业务选择。
+        for payload in ({"platform": "dy"}, {"platform": "xhs", "board": "BGO", "custom": custom},
+                        {"platform": "xhs", "custom": ""}, {"platform": "", "board": "BGO"}):
+            with self.subTest(payload=payload), self.assertRaises(Exception):
+                api.route_input(payload)
+
     def test_shadow_endpoint_makes_no_database_or_history_writes(self):
         db_path = assets.STORE / "desk.db"
         db = sqlite3.connect(db_path)

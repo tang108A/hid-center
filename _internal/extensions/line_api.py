@@ -173,6 +173,7 @@ def clear(t):
 def new(c,board,platform,copy,n,batch,total):
     m.checkcopy(copy)
     task=dict(id=uid(),rev=0,batch=batch,number=n,total=total,board=board,platform=platform,folder=str(b.folder(board,platform)),copy=copy,length=5.5,split=2.3,fade=True,layers=[],state='待匹配',reason='',qc={},tags=[],created=now())
+    task['route']='xhs_independent' if platform=='xhs' else 'dy_business'
     task['timeline']=m.timeline(task)
     return task
 def lookup(c,t):
@@ -185,8 +186,20 @@ def draftfile(t):
     dest.parent.mkdir(parents=True,exist_ok=True)
     tmp=dest.with_suffix('.'+uid()+'.tmp')
     tmp.write_text(json.dumps(t,ensure_ascii=False,indent=2),'utf8');os.replace(tmp,dest)
+def route_input(v):
+    plat=v.get('platform')
+    if plat not in b.PLAT:fail('请先选择发布平台')
+    board=str(v.get('board','')).strip()
+    if plat=='xhs':
+        if board:fail('小红书为独立图文流程，不能选择 BGO 或商务 KTV')
+        if not str(v.get('custom','')).strip():fail('小红书请使用自备图文文案，不调用抖音业务话术')
+        # 新小红书任务不携带业务选择；BGO/小红书仅是共享03目录的旧索引键。
+        return 'BGO',plat
+    if board not in ('BGO','商务KTV'):fail('抖音请先选择 BGO 或商务 KTV 业务板块')
+    return board,plat
+
 def create(c,v):
-    board,plat=v['board'],v['platform'];b.folder(board,plat)
+    board,plat=route_input(v);b.folder(board,plat)
     qty=int(v['qty'])
     if not 1<=qty<=100:fail('数量需为 1 到 100')
     batch=v['token']
@@ -194,7 +207,7 @@ def create(c,v):
     old=c.execute('select id from tasks where batch=? order by rowid limit 1',(batch,)).fetchone()
     if old:return read(c,old[0])
     wb=b.meta(c,'wb')
-    options=m.scripts(board,plat,wb)
+    options=[] if plat=='xhs' else m.scripts(board,plat,wb)
     if v.get('custom'):
         options=[]
         for line in v['custom'].splitlines():
