@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter,HTTPException
 from fastapi.responses import FileResponse
 from contextlib import closing
-import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades,line_agents as agent_rules
+import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades,line_agents as agent_rules,line_audio as audio
 from story_api import fail,pack,now
 router=APIRouter(prefix='/factory-v6/line')
 mutex=threading.RLock()
@@ -104,6 +104,7 @@ def suggest(c,t,base=None):
             t['match_notes'].append((label+'／' if label else '')+'情绪「'+emotion+'」→ '+reaction['name']+'；画面到片尾'+('，不足部分冻结末帧补齐' if reaction['pad_mode'] else '')+'；分时使用绿幕原音效')
         else:
             t['match_notes'].append('未找到'+(label+'／' if label else '')+'「'+emotion+'」分类中时长合格且带音效的绿幕')
+    audio.match(c,t,layers)
     return layers
 def bounds(t,z,x):
     if not .1<=z['seconds']<=7 or not 0<=z['at']<=t['length']-.1 or not z['at']+z['seconds']<=t['length']+.01 or not 0<=z['start']<86400:fail('图层时间无效或超过片尾')
@@ -137,12 +138,13 @@ def review(c,t,live=False):
             expected=t['copy']['partner_action'] if dual and green_index==1 else t['copy']['action']
             if x.get('scope')!=expected:fail('绿幕情绪分类与对应角色标签不一致，请打回素材')
             if dual and (z.get('label')!=('我' if green_index==0 else '姐妹') or z.get('side')!=('左' if green_index==0 else '右')):fail('双角色绿幕必须固定为我在左、姐妹在右')
-        if i and x['role']=='绿幕' and z['volume']<=0:fail('当前方案只使用绿幕自带音效，绿幕音量必须大于 0')
+        if i and x['role']=='绿幕' and z['volume']<=0 and not any(fx.get('label')==z.get('label') for fx in t.get('sound_effects',[])):fail('绿幕原声与已匹配的独立音效不能同时为空')
         if live and not (x['rights']=='已核对' and x.get('proof') and b.PLAT[t['platform']] in x.get('usage','')):fail('来源授权或平台用途不齐，仅限内部试样')
         if x.get('labelRev',0)!=z.get('labelRev',0):fail('标注已更新，请重新匹配并复审')
         seen.add(x['sha']);bounds(t,z,x)
-    audio_segments=sorted((z['at'],z['at']+float(z.get('audio_seconds',z['seconds']))) for z in green_layers if z['volume']>0)
-    if any(audio_segments[i][0]<audio_segments[i-1][1]-.02 for i in range(1,len(audio_segments))):fail('两条绿幕音效必须分时播放，不能相互叠加')
+    audio.validate_task(c,t)
+    audio_segments=audio.audio_segments(t)
+    if any(audio_segments[i][0]<audio_segments[i-1][1]-.02 for i in range(1,len(audio_segments))):fail('前景音效必须分时播放，不能相互叠加')
     if t['platform']=='xhs':
         labels=t.get('tags',[])
         if len(labels) not in (1,2) or not re.fullmatch(r'身高 [12]\d\d [\u3400-\u9fffA-Za-z]{1,8}',labels[0]) or len(labels)==2 and not re.fullmatch(r'(兴趣|爱好) [\u3400-\u9fffA-Za-z]{1,8}',labels[1]):fail('标记需为身高加艺名，可选第二条兴趣，均不带标点')
@@ -165,13 +167,14 @@ def choose(c,t,arr):
         z['labelRev']=x.get('labelRev',0)
         layers.append(z)
     t['layers']=layers
+    t['sound_effects']=[]
     review(c,t)
 def clear(t):
     if t.get('result'):t.setdefault('history',[]).append(t.pop('result'))
     t['qc']={};t['reason']='';t.pop('dry',None)
 def new(c,board,platform,copy,n,batch,total):
     m.checkcopy(copy)
-    task=dict(id=uid(),rev=0,batch=batch,number=n,total=total,board=board,platform=platform,folder=str(b.folder(board,platform)),copy=copy,length=5.5,split=2.3,fade=True,layers=[],state='待匹配',reason='',qc={},tags=[],created=now())
+    task=dict(id=uid(),rev=0,batch=batch,number=n,total=total,board=board,platform=platform,folder=str(b.folder(board,platform)),copy=copy,length=5.5,split=2.3,fade=True,layers=[],sound_effects=[],state='待匹配',reason='',qc={},tags=[],created=now())
     task['route']='xhs_independent' if platform=='xhs' else 'dy_business'
     task['timeline']=m.timeline(task)
     return task
@@ -270,7 +273,7 @@ def finish(c,t,offline=False):
         else:
             src,meta=m.render(t,seq);os.replace(src,dest)
         t['result']=dict(id=seq,path=str(dest),sha=a.digest(dest),meta=meta,internal=offline)
-        dest.with_suffix('.json').write_text(json.dumps(dict(task=t['id'],script=t['copy'],shots=t['timeline'],layers=t['layers'],tags=t['tags'],positions=t.get('coords',[]),result=t['result'],qc=t['qc']),ensure_ascii=False,indent=2),'utf8')
+        dest.with_suffix('.json').write_text(json.dumps(dict(task=t['id'],script=t['copy'],shots=t['timeline'],layers=t['layers'],sound_effects=t.get('sound_effects',[]),tags=t['tags'],positions=t.get('coords',[]),result=t['result'],qc=t['qc']),ensure_ascii=False,indent=2),'utf8')
         t['state']='内部待审' if offline else '待验片'
     finally:m.tidy(seq)
 def result(t):
@@ -403,7 +406,7 @@ def auto_retry_or_fail(key,step,ex):
         if (isinstance(ex,AutoHardFault) and ex.node=='文案') or step in (4,5):
             regenerate_copy(c,t)
         if step in (6,7,8):
-            excluded=set(auto.get('excluded',[]));excluded.update(x.get('sha') for x in t.get('layers',[]) if x.get('sha'));auto['excluded']=sorted(excluded)
+            excluded=set(auto.get('excluded',[]));excluded.update(x.get('sha') for x in [*t.get('layers',[]),*t.get('sound_effects',[])] if x.get('sha'));auto['excluded']=sorted(excluded)
         t['layers']=[];t['tags']=[];t.pop('auto_receipt',None);t['state']='自动重试中'
         record(c,t,'自动重试',auto['message']);draftfile(t)
         return False
@@ -550,11 +553,16 @@ def desk():
         counts=[dict(x) for x in c.execute('select role,scope,count(*) as n from assets group by role,scope order by n desc')]
         tasks=[dict(x) for x in c.execute("select id,batch,rev,status,json_extract(info,'$.board') as board,json_extract(info,'$.platform') as platform,json_extract(info,'$.copy.title') as title,json_extract(info,'$.number') as n,json_extract(info,'$.total') as qty from tasks order by rowid desc")]
         wb=b.meta(c,'wb',{})
-        devs=[]
+        devs=[];gate={'active_platform':'paused','strict_mutex':True}
         main=a.HOME/'data/app.db'
         if main.exists():
-            with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261218-U3.5-F18',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
+            with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:
+                devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
+                saved=src.execute("select value from settings where key='platform_gate'").fetchone()
+                if saved:
+                    try:gate=json.loads(saved[0])
+                    except (ValueError,TypeError):gate={'active_platform':'paused','strict_mutex':True,'error':'总闸配置无法读取'}
+        return dict(version='20261218-U3.6-F19',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs,platform_gate=gate,audio=audio.summary(c))
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]
@@ -588,8 +596,29 @@ def preview(key:str,final:bool=False):
     return FileResponse(p,headers=a.HEAD)
 @router.post('/scan')
 def rescan():
-    if not b.state['running']:threading.Thread(target=b.scan,daemon=True).start()
+    def scan_all():
+        b.scan()
+        with b.db() as c:audio.scan(c)
+    if not b.state['running']:threading.Thread(target=scan_all,daemon=True).start()
     return dict(ok=True)
+@router.get('/audio')
+def audio_desk():
+    with b.db() as c:return audio.summary(c)
+@router.post('/audio/scan')
+def audio_scan():
+    try:
+        with mutex,b.lock,b.db() as c:return audio.scan(c)
+    except (ValueError,TypeError,OSError,sqlite3.Error) as ex:fail('音效扫描未完成：'+str(ex)[:180])
+@router.post('/audio/tag')
+def audio_tag(v:dict):
+    try:
+        with mutex,b.lock,b.db() as c:return audio.apply_ai(c,str(v.get('sha','')),v.get('report'),str(v.get('model','')))
+    except (ValueError,TypeError,OSError,sqlite3.Error) as ex:fail('音效AI标签未保存：'+str(ex)[:180])
+@router.post('/audio/rights')
+def audio_rights(v:dict):
+    try:
+        with mutex,b.lock,b.db() as c:return audio.set_rights(c,str(v.get('sha','')),str(v.get('rights','')))
+    except (ValueError,TypeError,OSError,sqlite3.Error) as ex:fail('音效授权未保存：'+str(ex)[:180])
 def bind_photo(v):
     with b.db() as c:x=b.row(c,v['id'])
     if not (x['kind']=='图片' and x['role']=='底图' and x['scope'].endswith('/小红书') and x['sha']==v['sha'] and v.get('confirm')):fail('请选择本板块单图并确认本人和本图匹配')

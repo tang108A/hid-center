@@ -263,3 +263,34 @@
 #wmodal .wautoevent span{color:#92acc7;font-size:12px}#wmodal .wautoevent.done{border-color:#52c7ad}#wmodal .wautoevent.now{border-color:#75d8ff;background:#183b5c}
 @media(max-width:1200px){#wboard .wauto{grid-template-columns:auto 1fr auto}#wboard .wautosteps{display:none}#wboard .wauto p{max-width:30vw}}
 @media(max-width:850px){#wmodal .wroutes{grid-template-columns:1fr}#wmodal .wroute{min-height:150px}#wboard .wauto{grid-template-columns:1fr auto}#wboard .wautobar,#wboard .wauto p{display:none}}
+
+/* F19: one horizontal 01–10 chain, with tools owned by their actual nodes. */
+#hid-line #wboard{grid-template-rows:auto minmax(0,1fr) auto;transition:margin-right .18s}
+#wboard .wmain .wnodewrap{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:9px;min-width:0}
+#hid-line #wboard .wnodewrap .wnode{width:100%;flex:none}
+#wboard .wnodetools{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;min-height:25px}
+#hid-line #wboard .wnodetools button{padding:3px 5px;border-radius:5px;background:#122a49;border-color:#385a7d;color:#b9d7ef;font-size:10px;line-height:1.3;white-space:normal}
+#wboard .wheadstatus{display:grid;grid-template-columns:minmax(0,auto) auto;align-items:center;gap:1px 10px;max-width:43%;min-width:0;text-align:right}
+#wboard .wheadstatus b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eaf6ff}
+#wboard .wheadstatus span{padding:2px 7px;border-radius:5px;background:#19446a;color:#8fe9ff;white-space:nowrap}
+#wboard .wheadstatus small{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9c2dc}
+#wboard .wheadstatus.danger span{background:#632e35;color:#ffb4ae}
+#wmodal .werror.failed,#wmodal .wfailure,#wboard .wfailure{color:#ffaaa4;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}
+#wmodal .wfailure,#wboard .wfailure{padding:10px 12px;border:1px solid #b85d64;border-radius:8px;background:#49252c}
+#w17.drawer-open #wboard{margin-right:clamp(300px,25vw,440px)}
+#hid-line #wmodal.drawer{position:fixed;inset:142px 12px auto auto;margin:0;width:clamp(300px,25vw,440px);max-width:25vw;max-height:calc(100vh - 154px);height:max-content;border-radius:13px;box-shadow:0 14px 48px #0008}
+#wmodal.drawer header,#wmodal.drawer footer{padding:10px 12px}
+#wmodal.drawer header b{font-size:16px}
+#wmodal.drawer main{padding:12px 14px}
+#wmodal.drawer footer{gap:6px}
+#wmodal.drawer footer button{padding:5px 7px;font-size:12px}
+#wmodal .wnode-summary dl,#wmodal .waudio-meta{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px 10px;margin:8px 0}
+#wmodal :is(.wnode-summary,.waudio-meta) dt{color:#9fbad5}
+#wmodal :is(.wnode-summary,.waudio-meta) dd{margin:0;color:#edf7ff;overflow-wrap:anywhere;white-space:pre-wrap}
+#wmodal .waudio-count{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+#wmodal .waudio-count span{padding:4px 7px;border:1px solid #3c648b;border-radius:6px;background:#132e4d;color:#c8edff}
+#wmodal .warchive{padding:8px 0;border-bottom:1px solid #2d496a}
+#wmodal .warchive b,#wmodal .warchive small{display:block;white-space:normal;overflow-wrap:anywhere}
+#wmodal .warchive small{margin-top:4px;color:#a9c2dc}
+@media(max-width:1200px){#w17.drawer-open #wboard{margin-right:300px}#hid-line #wmodal.drawer{max-width:300px}}
+@media(max-width:900px){#w17.drawer-open #wboard{margin-right:0}#hid-line #wmodal.drawer{max-width:86vw;width:320px}#wboard .wheadstatus{display:none}}

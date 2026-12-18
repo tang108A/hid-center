@@ -2,7 +2,7 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261218-U3.5-F18"
+VERSION = "20261218-U3.6-F19"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")
@@ -282,8 +282,10 @@ def quality_agent(task):
                 issues.append(problem("GREEN_ROLE_POSITION", "素材", "双角色绿幕必须固定为我在左、姐妹在右"))
             try:volume = float(layer.get("volume", 0))
             except (TypeError, ValueError, OverflowError):volume = 0
-            if layer.get("kind") != "视频" or not layer.get("audio") or volume <= 0:
-                issues.append(problem("GREEN_AUDIO", "渲染", "绿幕必须为带音效视频且音量大于 0"))
+            has_effect = any(fx.get("label") == layer.get("label") and float(fx.get("seconds", 0) or 0) > 0
+                             for fx in task.get("sound_effects", []) if isinstance(fx, dict))
+            if layer.get("kind") != "视频" or not layer.get("audio") or volume <= 0 and not has_effect:
+                issues.append(problem("GREEN_AUDIO", "渲染", "绿幕原声或同角色独立音效必须保留一路"))
         try:
             at, seconds = float(layer.get("at", 0)), float(layer.get("seconds", 0))
             if at < 0 or seconds <= 0:
@@ -306,11 +308,17 @@ def quality_agent(task):
     if platform == "dy" and len(green_layers) != (2 if dual else 1):
         issues.append(problem("GREEN_ROLE_MISSING", "素材", "双角色稿必须分别匹配我和姐妹两条不同绿幕" if dual else "旧稿必须保留一条绿幕"))
     try:
-        audio_segments = sorted((float(x.get("at", 0)), float(x.get("at", 0)) + float(x.get("audio_seconds", x.get("seconds", 0)))) for x in green_layers if float(x.get("volume", 0)) > 0)
+        import line_audio as audio_rules
+        audio_segments = audio_rules.audio_segments(task)
         if any(audio_segments[i][0] < audio_segments[i-1][1] - .02 for i in range(1, len(audio_segments))):
-            issues.append(problem("GREEN_AUDIO_OVERLAP", "渲染", "两条绿幕音效必须分时播放，不能相互叠加"))
+            issues.append(problem("GREEN_AUDIO_OVERLAP", "渲染", "所有前景音效必须分时播放，不能相互叠加"))
+        if platform == "xhs" and task.get("sound_effects"):
+            issues.append(problem("XHS_AUDIO_FORBIDDEN", "渲染", "小红书独立图文禁止音效轨"))
+        for effect in task.get("sound_effects", []):
+            if float(effect.get("confidence", 0)) < .80 or effect.get("rights") not in ("仅内部", "已核对"):
+                issues.append(problem("AUDIO_CONFIDENCE", "素材", "独立音效置信度或授权未达正式池要求"))
     except (TypeError, ValueError, OverflowError):
-        issues.append(problem("GREEN_AUDIO_TIME", "渲染", "绿幕音效时间无效"))
+        issues.append(problem("GREEN_AUDIO_TIME", "渲染", "前景音效时间无效"))
     visual_flags = task.get("visual_flags", {})
     if isinstance(visual_flags, dict):
         for layer in layers:

@@ -14,8 +14,11 @@ const symbols=['M5 21V3m0 1h13l-3 5 3 5H5','M5 3h10l4 4v14H5z M9 9h3m-3 4h6m-6 4
 const ps={dy:'抖音',xhs:'小红书'},aux=['绿幕'],emotions=['笑-憋笑-吃瓜','哭-委屈-难受','无语-呆滞-破防','手舞足蹈'];
 const checks=['底图属于当前板块且原声为 0，已裁满 9:16 且无黑边','我在左、姐妹在右，双方绿幕情绪与尺寸位置正确','两条绿幕音效分时播放，无 BGM、独立配音或音轨叠加','顶部场景句有信息，我与姐妹台词不重复且不超过 7 字','已检查敏感内容、违规画面、黑屏、抠像和过度承诺','小红书标记已核对或此稿不适用'];
 async function request(url,v){
- const r=await fetch(url,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})});
- const x=await r.json();if(!r.ok)throw Error(typeof x.detail==='string'?x.detail:'请求失败，请重试');return x
+ const endpoint=new URL(url).pathname;let r;
+ try{r=await fetch(url,{credentials:'include',cache:'no-store',...(v?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)}:{})})}
+ catch(e){throw Error('接口连接失败：'+endpoint+'；'+(e.message||String(e)))}
+ let x;try{x=await r.json()}catch(e){throw Error('接口返回无效：'+endpoint+' · HTTP '+r.status)}
+ if(!r.ok)throw Error('接口失败：'+endpoint+' · HTTP '+r.status+'；'+(typeof x.detail==='string'?x.detail:'请求未完成'));return x
 }
 const api=(k,v)=>request(base+k,v),agentApi=(k,v)=>request(agentBase+k,v);
 let root,host,board,dlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,autoPoll,autoBusy=false,unsaved=false,agentResult=null,modelStatus=null,modelInfo=null;
@@ -72,6 +75,15 @@ function autoStrip(){
  const label=({queued:'等待调度',running:'自动运行中',retrying:'自动重试中',blocked:'受阻待处理',failed:'失败队列',paused:'已暂停',awaiting_review:'旧版内部完成',completed:'内部链已完成',manual:'已转人工',cancelled:'已作废'})[a.status]||a.status;
  return '<section class="wauto '+(blocked?'blocked':done?'complete':'')+'"><div class="wautotitle"><b>全自动生产链</b><em>'+esc(label)+'</em><strong>'+esc(a.progress||0)+'%</strong></div><div class="wautobar"><i style="width:'+Math.max(0,Math.min(100,a.progress||0))+'%"></i></div><p>'+esc(a.error||a.message||'准备执行')+'</p><div class="wautosteps">'+Array.from({length:9},(_,i)=>{const n=i+2;return '<span class="'+((a.step||1)>n||done?'done':(a.step||1)===n?'now':'')+'">'+num(n)+'</span>'}).join('')+'</div><div class="wautoactions">'+btn('整链画面','auto:detail')+(blocked?btn('失败队列重新自动跑','auto_retry','accent'):'')+(done?btn('查看内部成片','auto:detail','accent'):'')+'</div></section>'
 }
+const nodeTools={
+ 1:[['新建','new'],['队列','queue'],['说明','help']],
+ 4:[['文案 AI','advice:copy'],['旧稿','stories']],
+ 5:[['分镜 AI','advice:storyboard']],
+ 6:[['素材仓','inventory'],['管理','warehouse'],['音效库','audio']],
+ 7:[['内容复核','wb'],['质量分级','quality'],['刷新','refresh']],
+ 9:[['执行与草稿','nodefull:9'],['原发布台','old']],
+ 10:[['历史回传','records']]
+};
 function draw(){
  const automatic=!!t?.auto?.enabled,no=automatic?Math.max(1,Math.min(10,t.auto.step||1)):t?.state==='待确认稿'?10:stepNo[stage()],status=t?.state||'待创建';
  const receipt=t?.receipts?.[0];
@@ -84,7 +96,8 @@ function draw(){
  const node=([name,key,path],i)=>{
   const n=i+1,cut=n===3&&t?.platform!=='dy',cls=n===no?(hold?'stop':'here'):n<no?'done':'later';
   const tag=cut?(t?.platform==='xhs'?'小红书独立图文，抖音业务不适用':'请先选择抖音，再开放业务板块'):n===no?(hold?status:'当前步骤'):n<no?'已走过':'待处理';
-  return '<button type="button" class="wnode n'+n+' '+cls+'" data-wf="'+key+'" data-n="'+n+'" '+(cut?'disabled aria-disabled="true" ':'')+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'
+  const tools=(nodeTools[n]||[]).map(([label,op])=>'<button type="button" data-wf="'+op+'" title="'+esc(label)+'">'+esc(label)+'</button>').join('');
+  return '<div class="wnodewrap"><button type="button" class="wnode n'+n+' '+cls+'" data-wf="node:'+n+'" data-n="'+n+'" '+(cut?'disabled aria-disabled="true" ':'')+(n===no?'aria-current="step"':'')+' aria-label="'+num(n)+' '+name+'，'+esc(tag)+'" title="'+esc(name+' · '+tag)+'"><span><b>'+num(n)+'</b>'+glyph(path)+'</span><strong>'+name+'</strong></button>'+(tools?'<div class="wnodetools">'+tools+'</div>':'')+'</div>'
  };
  const chip=(k,name,amount,action,disabled=false)=>'<button type="button" class="wbranch '+k+'" data-wf="'+action+'" title="'+esc(disabled?(t?.platform==='xhs'?'小红书独立图文，抖音业务板块不可选':'请先选择发布平台，抖音才开放业务板块'):name+' · 共 '+amount+' 个选项，点击展开')+'"'+(disabled?' disabled aria-disabled="true"':'')+'><span>'+esc(name)+'</span><i>'+(disabled?(t?.platform==='xhs'?'已断开':'先选平台'):amount+' 选 1')+'</i>'+glyph('M6 9l6 6 6-6')+'</button>';
  const greens=t?.layers?.filter(x=>x.role==='绿幕')||[];
@@ -92,27 +105,15 @@ function draw(){
  const missing=['缺底图','缺辅助素材','渲染异常','自动受阻'].includes(status);
  board.className=railOpen?'expanded':'';
  board.innerHTML=
- '<header class="wbar">'+iconButton('M5 12h14M12 5v14','新任务','new','wnew')+iconButton(queueIcon,'任务队列','queue','','<i>'+state.tasks.length+'</i>')+
- '<div class="wbrand"><b>霖哥内容工厂</b><span>1–10 裂变闭环图</span></div>'+
- iconButton('M20 11v10H4V4h11M8 11l4 4L22 4','内容复核','wb')+iconButton(symbols[4],'F11 建议','advice','wagent')+btn('原发布台 ↗','old')+iconButton('M21 5v6h-6M21 11a9 9 0 1 0-.8 5','刷新','refresh','wrefresh')+'</header>'+
- '<div class="wcurrent"><span class="wtag">当前任务</span><button type="button" data-wf="'+(t?'step:0':'new')+'" title="'+esc(t?.copy.title||'新任务')+'">'+esc(t?.copy.title||'从新任务开始')+'</button>'+
- (t?'<small>本批 '+t.number+' / '+t.total+'</small>':'')+'<em class="'+(hold?'danger':'')+'">'+esc(receiptStatus||status)+'</em><p title="'+esc(hint)+'">'+esc(hint)+'</p>'+
- btn(t?.auto?'查看自动整链 →':t?'进入 '+num(no)+' '+steps[no-1][0]+' →':'创建任务 →',t?.auto?'auto:detail':t?steps[no-1][1]:'new','accent')+'</div>'+
- autoStrip()+
- '<div class="wstage"><div class="wviewport"><div class="wflow" aria-label="十步内容流水线">'+
- '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>发布与回传</span></div>'+
+ '<header class="wbar"><div class="wbrand"><b>霖哥内容工厂</b><span>F19 · 01–10 单主链</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>'+esc(hint)+'</small></div></header>'+
+ '<div class="wstage"><div class="wviewport"><div class="wflow" aria-label="01 至 10 单一内容主链">'+
+ '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>手机后段</span></div>'+
  '<div class="wmain">'+steps.map(node).join('')+'</div>'+
- '<div class="woptions">'+chip('wplatpick',ps[t?.platform]||'先选平台',Object.keys(ps).length,'branch:platform')+chip('wboardpick',t?.platform==='xhs'?'抖音业务已断开':t?.board||'抖音再选板块',t?.platform==='dy'?state.boards.length:0,'branch:board',t?.platform!=='dy')+'</div>'+
- '<div class="wproduce">'+production+'</div>'+
- '<div class="wmodes">'+Object.entries(modes).map(([k,name])=>btn(name,'intent:'+k,t?.mode===k?'chosen':'')).join('')+'</div>'+
- (automatic?'<div class="wqc"><span>机器质量门自动流转 · 前段无人工等待</span></div>':'<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>')+
- (automatic?'':'<button type="button" data-wf="reject" class="wloop" '+(locked?'disabled':'')+'>退回文案、素材或渲染</button>')+
- (missing?'<button type="button" class="wmissing" data-wf="'+steps[no-1][1]+'">'+esc(status)+'</button>':'')+
- '<svg id="wwires" aria-hidden="true"></svg></div></div>'+rail()+'</div>'+
- '<footer class="wfoot"><span>已走过</span><span>当前</span><span>受阻</span><span>待处理</span><span>退回路径</span><b>本地制作</b><small>交接后需人工确认</small></footer>';
+ '<svg id="wwires" aria-hidden="true"></svg></div></div></div>'+
+ '<footer class="wfoot"><span>已走过</span><span>当前</span><span>受阻</span><span>待处理</span><b>平台总闸：'+esc(state.platform_gate?.active_platform||'paused')+'</b><small>点击节点打开窄抽屉；完整日志进入二级页</small></footer>';
  fit()
 }
-function fit(){
+function fitLegacy(){
  if(!board?.isConnected||!board.clientWidth)return;
  const top=board.getBoundingClientRect().top+scrollY;
  board.style.height=Math.max(392,innerHeight-top-12)+'px';
@@ -192,6 +193,53 @@ function fit(){
  if(miss){const [u,v]=pos(miss,.5,1),[cx,cy]=pos(nodes[current],.5,0);wire([[u,v],[u,(v+cy)/2],[cx,(v+cy)/2],[cx,cy]],'human',false)}
  svg.innerHTML=html
 }
+function fit(){
+ if(!board?.isConnected||!board.clientWidth)return;
+ const top=board.getBoundingClientRect().top+scrollY;
+ board.style.height=Math.max(430,innerHeight-top-12)+'px';
+ const svg=$('#wwires');if(!svg)return;
+ const r=svg.getBoundingClientRect(),nodes=[null,...board.querySelectorAll('.wnode')];
+ if(!r.width||nodes.length!==11)return;
+ const pos=(el,sx=.5,sy=.5)=>{const box=el.getBoundingClientRect();return [box.x-r.x+box.width*sx,box.y-r.y+box.height*sy]};
+ const current=+$('.wnode[aria-current]')?.dataset.n||1,y=pos(nodes[1])[1];let html='';
+ for(let n=1;n<10;n++){
+  const [x]=pos(nodes[n],1),[u]=pos(nodes[n+1],0),kind=n<current?'on':'next',d='M'+x+' '+y+' L'+(u-3)+' '+y;
+  html+='<path class="'+kind+'" d="'+d+'"/><path class="'+kind+' tip" d="M'+(u-9)+' '+(y-4)+' L'+(u-3)+' '+y+' L'+(u-9)+' '+(y+4)+'"/>'
+ }
+ svg.innerHTML=html
+}
+function nodeSummary(n){
+ const name=steps[n-1]?.[0]||'节点',a=t?.auto,frame=t?.result?.meta?.frame_check,audioCheck=frame?.audio_check;
+ const ai=n===4?(a?.ai?.status==='ready'?'已调用 · '+(a.ai.model||'真实模型'):'本地兜底 · '+(a?.ai?.message||'未调用')):n===5?(a?.storyboard_review?(a.storyboard_review.external_model?'已调用并复核':'本地规则'):a?.ai?.status==='ready'?'已调用':'本地兜底'):n===7?(a?.quality?.ai_review?'本地规则 + AI 结构化复核':'本地机器规则'):'不适用';
+ let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'人工终审、暂停、草稿与发布确认在手机后段；总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.auto_receipt?.note||t?.receipts?.[0]?.note||'没有平台发布成功回执'})[n]||'';
+ const failure=t?.auto?.error||t?.reason||'';
+ const body='<section class="wnode-summary"><dl><dt>任务名</dt><dd>'+esc(t?.copy?.title||'尚未创建')+'</dd><dt>状态</dt><dd>'+esc(t?.state||'待创建')+'</dd><dt>有没有调 AI</dt><dd>'+esc(ai)+'</dd><dt>结果摘要</dt><dd>'+esc(summary)+'</dd></dl>'+(failure?'<p class="wfailure">失败原因：'+esc(failure)+'</p>':'')+'</section>';
+ modal(num(n)+'　'+name,body,(!t?btn('新建任务','new','accent'):'')+(a&&['failed','blocked'].includes(a.status)?btn('重新自动跑','auto_retry','accent'):'')+(t?btn('完整日志 / 二级页','nodefull:'+n):'')+btn('关闭','close','accent'),'drawer')
+}
+function openNode(n){
+ if(!t)return start();
+ if(n===2)return branch('platform');if(n===3)return branch('board');
+ if(n===10)return feedback();
+ if(t.auto?.enabled)return autoDetails();
+ const index=stepNo.indexOf(n);return index>=0?step(index):autoDetails()
+}
+async function audioLibrary(){
+ const x=await api('audio');
+ const rows=x.items.slice(0,12).map(z=>'<button type="button" class="wrow" data-wf="audio_item:'+z.sha+'"><b>'+esc(z.name)+'</b><small>'+esc(z.emotion||'情绪待定')+' · '+esc(z.sound_type||'类型待定')+' · '+esc(z.duration||0)+' 秒</small><em>'+esc(({approved:'正式池',review:'待复核',blocked:'禁用'})[z.pool_status]||z.pool_status)+'</em></button>').join('');
+ const archives=x.archives.map(z=>'<article class="warchive"><b>'+esc(z.name)+'</b><small>'+(z.size/1024/1024).toFixed(1)+' MB · '+esc(z.note)+' · 音频条目 '+z.audio_entries+'</small></article>').join('');
+ modal('06　独立音效库',note('目录：'+x.source)+'<div class="waudio-count"><span>正式池 '+x.counts.approved+'</span><span>待复核 '+x.counts.review+'</span><span>禁用 '+x.counts.blocked+'</span></div>'+note(x.rule)+'<p class="wsafety">当前已接入真实模型的“结构化语义复核”，但没有可证明的音频多模态监听接口；不会把文字模型包装成已经听过音频。正式池仍由本地完整解码、声学指标、AI标签和授权共同决定。</p>'+(rows||note('当前目录没有可直接读取的散音频文件。'))+title('压缩包登记 · 不自动解压')+(archives||note('无压缩包')),btn('重新扫描音效','audio_scan','accent')+btn('关闭','close'),'drawer')
+}
+async function audioItem(sha){
+ const x=await api('audio'),z=x.items.find(v=>v.sha===sha);if(!z)throw Error('音效已变化，请重新扫描');
+ modal('06　音效详情',title(z.name)+'<dl class="waudio-meta"><dt>状态</dt><dd>'+esc(z.pool_status)+'</dd><dt>情绪 / 类型</dt><dd>'+esc((z.emotion||'待定')+' / '+(z.sound_type||'待定'))+'</dd><dt>时长 / 音量</dt><dd>'+esc(z.duration)+' 秒 / '+esc(z.rms_db)+' dB</dd><dt>AI 置信度</dt><dd>'+esc(z.confidence||0)+'</dd><dt>人声 / 音乐</dt><dd>'+esc(String(z.has_voice)+' / '+String(z.has_music))+'</dd><dt>AI 方式</dt><dd>结构化语义复核，不伪称听过音频</dd></dl>'+note((z.notes||[]).join('\n'))+sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),btn('保存授权','audio_rights:'+z.sha)+btn('AI 结构化复核','audio_ai:'+z.sha,'accent')+btn('返回音效库','audio'),'drawer')
+}
+async function audioAI(sha){
+ const x=await api('audio'),item=x.items.find(v=>v.sha===sha);if(!item)throw Error('音效已变化');
+ const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');if(status.state!=='ready')throw Error(status.message||'真实模型未就绪');
+ window.HIDAgentModel.selectModel(status.selected);
+ const result=await withTimeout(window.HIDAgentModel.tagAudio(item),45000,'音效AI结构化复核');
+ await api('audio/tag',{sha,report:result.value,model:result.model});return audioItem(sha)
+}
 function branch(k){
  if(k==='board'&&t?.platform!=='dy')return modal('03　业务板块未开放',note(t?.platform==='xhs'?'小红书进入独立图文流程，不选择 BGO 或商务 KTV，也不映射酒吧、包房话术。':'请先选择抖音；只有抖音才开放 BGO／商务 KTV 分叉。'),btn('先选发布平台','branch:platform','accent'));
  const selected=k==='board',entries=selected?state.boards.map(v=>[v,v]):Object.entries(ps);
@@ -209,7 +257,7 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('F18 一次自动跑通')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书。一次点击自动执行 AI 文案（未就绪则本地兜底）、分镜、素材持久轮换、机器质量门、末帧补齐、自动重试、失败队列和本地回传。每个节点落盘，服务重启从检查点续跑。')+title('01–06　制作内容')+note('三路线仍严格分开。抖音我在左、姐妹在右，双方四情绪绿幕画面都覆盖片尾，原片不足时冻结末帧补齐；底图静音，两段绿幕音效分时播放。小红书只走独立图文。')+title('07　机器质量门')+note('本地固定规则与可用 AI 复核。通过即流转；warning/manual 只打存疑标记继续；block 自动换素材或文案后重渲。AI 不可用会明确记录降级，不等待登录或人工修改。')+title('08–10　渲染与后段边界')+note('逐帧解码并核验首末帧、帧数和绿幕覆盖。失败自动重试，达到上限进入失败队列。人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('F19 · 只有 01–10 单主链')+note('功能键已经收进所属节点：01 新建/队列；04 文案与AI；05 分镜与AI；06 素材和独立音效；07 机器质量门/内容复核；08 渲染错误；09 手机后段与原发布台；10 回传。点节点先看窄抽屉，完整日志再进二级页。')+title('04–07　自动内容生产')+note('三路线仍严格分开。抖音使用双角色四情绪绿幕；有合格独立音效时按角色情绪轮换并替换对应原声，无合格音效则保留原分时音效。小红书只走独立图文且永远无音轨。')+title('08　本地机器验片')+note('逐帧和音轨完整解码，检查首末帧、绿幕覆盖、有效音量、静音、削波及前景音效冲突。接口报错会标红并写出具体接口，失败不会显示为100%完成。')+title('09–10　人工后段边界')+note('人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
@@ -288,7 +336,7 @@ function autoDetails(){
  const a=t.auto,report=a.quality||{};
  const chain=Array.from({length:9},(_,i)=>{const n=i+2,done=(a.step||1)>n||['awaiting_review','completed'].includes(a.status);return '<article class="wautoevent '+(done?'done':(a.step||1)===n?'now':'')+'"><b>'+num(n)+'　'+esc(steps[n-1][0])+'</b><span>'+esc(done?'已完成':(a.step||1)===n?(a.error||a.message):'等待前序节点')+'</span></article>'}).join('');
  const coverage=t.result?.meta?.frame_check?.green_coverage||[];
- modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+(a.ai.model||''):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('关闭','close'),true)
+ modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?.meta?.frame_check?.audio_check?note('音频本地质检：'+t.result.meta.frame_check.audio_check.metrics.rms_db+' dB · '+t.result.meta.frame_check.audio_check.segments.length+' 个分时前景段；AI 未伪称听过音频'):'')+(t.sound_effects?.length?note('独立音效：'+t.sound_effects.map(x=>x.label+'／'+x.name).join('；')):note('独立音效：无合格匹配，保留绿幕分时自带音效'))+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+(a.ai.model||''):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('关闭','close'),true)
 }
 async function withTimeout(promise,ms,label){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+'超时，已自动降级')),ms)})])}finally{clearTimeout(timer)}
@@ -339,9 +387,9 @@ function feedback(){
 }
 function fault(err){
  let text=err.message||String(err);
- if(dlg.open){$('.werror').textContent=text;return}
- if(!state){board.innerHTML=note(text)+btn('重试','refresh')+btn('原十步发布','old');return}
- modal('操作未完成',note(text),btn('刷新','refresh'))
+ if(dlg.open){const box=$('.werror');box.classList.add('failed');box.textContent='未完成：'+text;return}
+ if(!state){board.innerHTML='<p class="wfailure">'+esc(text)+'</p>'+btn('重试','refresh');return}
+ modal('操作未完成','<p class="wfailure">'+esc(text)+'</p>',btn('刷新','refresh'))
 }
 async function refresh(id){
  agentResult=null;state=await api('desk');
@@ -353,10 +401,12 @@ async function refresh(id){
  draw()
 }
 function modal(h,body,foot='',wide=false){
- unsaved=false;
- dlg.className=wide?'big':'';
+ unsaved=false;const drawer=wide==='drawer',wasModal=dlg.matches(':modal');
+ if(dlg.open&&wasModal===drawer)dlg.close();
+ dlg.className=drawer?'drawer':wide?'big':'';
+ host.classList.toggle('drawer-open',drawer);
  dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+(t.platform==='xhs'?'独立图文':t.board)+'　'+t.state:'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
- if(!dlg.open)dlg.showModal();dlg.querySelector('main').scrollTop=0
+ if(!dlg.open){if(drawer)dlg.show();else dlg.showModal()}dlg.querySelector('main').scrollTop=0
 }
 function routeCard(platform,board){
  const xhs=platform==='xhs',scope=(xhs?'BGO':board)+'/'+ps[platform];
@@ -464,7 +514,14 @@ async function commit(v,next){
 async function run(k,v,w){
  if(k==='close'){dlg.close();return}
  if(k==='refresh'){dlg.close();return refresh(t?.id)}
- if(k==='old'||k==='package'){switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
+ if(k==='old'||k==='package'){if(!t)return start();switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
+ if(k==='node')return nodeSummary(+v);
+ if(k==='nodefull')return openNode(+v);
+ if(k==='audio')return audioLibrary();
+ if(k==='audio_item')return audioItem(v);
+ if(k==='audio_scan'){await api('audio/scan',{});return audioLibrary()}
+ if(k==='audio_ai')return audioAI(v);
+ if(k==='audio_rights'){await api('audio/rights',{sha:v,rights:val('rights')});return audioItem(v)}
  if(k==='stories')return old('flowSamples');
  if(k==='new')return start();
  if(k==='manual_start')return manualStart();
@@ -578,7 +635,7 @@ window.HIDFlow={
  dlg.addEventListener('cancel',e=>{if(lock||unsaved&&!confirm('关闭并放弃未保存的修改？'))e.preventDefault()});
  dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(document.activeElement===e.target&&!['pin','role','q','board','platform','email','otp','model'].includes(n))unsaved=true});
  dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find');if(['board','platform'].includes(e.target.name)&&$('#wfolder'))path()});
- dlg.addEventListener('close',()=>{unsaved=false;dlg.innerHTML=''});
+ dlg.addEventListener('close',()=>{unsaved=false;host.classList.remove('drawer-open')});
  window.addEventListener('resize',fit);
  const observer=new ResizeObserver(fit);observer.observe(root);observer.observe(root.parentElement);
  document.fonts?.ready.then(fit);switchView(true)

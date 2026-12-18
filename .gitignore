@@ -12,6 +12,7 @@ _internal/extensions/*
 !_internal/extensions/wechat_mute.py
 !_internal/extensions/u2_review.py
 !_internal/extensions/line_agents.py
+!_internal/extensions/line_audio.py
 !_internal/extensions/line_agent_api.py
 !_internal/extensions/line_review.py
 !_internal/extensions/lifecycle.py
@@ -23,6 +24,7 @@ _internal/extensions/tests/*
 !_internal/extensions/tests/test_organize.py
 !_internal/extensions/tests/test_inbox_delete.py
 !_internal/extensions/tests/test_wechat_mute.py
+!_internal/extensions/tests/test_audio_f19.py
 !_internal/static/
 _internal/static/*
 !_internal/static/hid-flow17.js

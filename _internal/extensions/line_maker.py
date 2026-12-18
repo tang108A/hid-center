@@ -3,6 +3,7 @@ from pathlib import Path
 import re,random,uuid,hashlib,os,shutil,json,subprocess
 from PIL import Image,ImageStat
 import line_assets as b
+import line_audio as audio
 import story_api as a
 from story_api import fail,pack,now,ff,probe,safe_text,digest
 # Distinct setups, each with a line-specific payoff. Keep platform drafts separate.
@@ -285,6 +286,11 @@ def render(t,seq):
                 audio_seconds=min(z['seconds'],float(z.get('audio_seconds',z['seconds'])))
                 fx.append(f"[{i}:a:0]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,aresample=44100,asetpts=PTS-STARTPTS,atrim=duration={audio_seconds},volume={z['volume']/100:.3f},afade=t=in:d=0.14,afade=t=out:st={max(.01,audio_seconds-.15):.3f}:d=.14,adelay={round(at*1000)}:all=1,apad,atrim=duration={t['length']}[s{i}]".replace('d=.14','d=0.14'))
                 voices.append(f'[s{i}]')
+        for j,z in enumerate(t.get('sound_effects',[]),start=len(t['layers'])):
+            seconds=float(z['seconds']);at=float(z['at'])
+            args+=['-ss',str(float(z.get('start',0))),'-t',str(seconds),'-protocol_whitelist','file,pipe','-i',z['path']]
+            fx.append(f"[{j}:a:0]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,aresample=44100,asetpts=PTS-STARTPTS,atrim=duration={seconds},volume={float(z.get('volume',85))/100:.3f},afade=t=in:d=0.04,afade=t=out:st={max(.01,seconds-.06):.3f}:d=0.05,adelay={round(at*1000)}:all=1,apad,atrim=duration={t['length']}[fx{j}]")
+            voices.append(f'[fx{j}]')
         shutil.copyfile(Path(os.environ['SystemRoot'])/'Fonts/simhei.ttf',folder/'font.ttf')
         if t['platform']=='dy':
             scene=t['copy']['title'];wrapped=scene[:16]+('\n'+scene[16:] if len(scene)>16 else '')
@@ -355,6 +361,8 @@ def verify_render(t,path):
         if layer.get('label')=='我' and at>.041:
             hard.append('“我”绿幕没有从第一帧开始');codes.append('GREEN_FIRST_FRAME')
         coverage.append(item)
+    audio_report=audio.verify_mix(t,path)
+    hard.extend(audio_report['hard_faults']);warnings.extend(audio_report['warnings']);codes.extend(audio_report['codes'])
     source_report=green_source_report(t)
     for item in source_report:
         label=item['label'] or '未命名角色'
@@ -368,8 +376,8 @@ def verify_render(t,path):
     return {'decoded_frames':count,'expected_frames':expected,'first_luma':round(luminance[0],2) if luminance else None,
             'last_luma':round(luminance[-1],2) if luminance else None,'black_frames':sum(x<4 for x in luminance),
             'dynamic_frame_ratio':round(sum(x>=.25 for x in changes)/len(changes),4) if changes else 0,
-            'green_coverage':coverage,'green_source':source_report,'hard_faults':hard,'warnings':warnings,'codes':sorted(set(codes)),
-            'full_decode':not run.returncode and count>=expected-2}
+            'green_coverage':coverage,'green_source':source_report,'audio_check':audio_report,'hard_faults':hard,'warnings':warnings,'codes':sorted(set(codes)),
+            'full_decode':not run.returncode and count>=expected-2 and audio_report.get('metrics',{}).get('full_decode',False)}
 
 
 def photo(t,seq):
