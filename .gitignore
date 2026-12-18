@@ -9,6 +9,8 @@ _internal/extensions/*
 !_internal/extensions/line_maker.py
 !_internal/extensions/line_api.py
 !_internal/extensions/wechat_addons.py
+!_internal/extensions/wechat_mute.py
+!_internal/extensions/u2_review.py
 !_internal/extensions/line_agents.py
 !_internal/extensions/line_agent_api.py
 !_internal/extensions/line_review.py
@@ -19,6 +21,8 @@ _internal/extensions/tests/*
 !_internal/extensions/tests/test_content_factory.py
 !_internal/extensions/tests/test_lifecycle.py
 !_internal/extensions/tests/test_organize.py
+!_internal/extensions/tests/test_inbox_delete.py
+!_internal/extensions/tests/test_wechat_mute.py
 !_internal/static/
 _internal/static/*
 !_internal/static/hid-flow17.js
@@ -27,6 +31,9 @@ _internal/static/*
 !_internal/static/hid-agent-model.js
 !_internal/static/hid-lifecycle.js
 !_internal/static/index.html
+!_internal/static/app.js
+!_internal/static/hid-u2.js
+!_internal/static/hid-unified.js
 
 # Defensive exclusions even if a path is explicitly added later.
 *.db

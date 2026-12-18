@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "python_deps"))
@@ -15,6 +16,7 @@ import line_agent_api as agent_api
 import line_review as grades
 import line_api as api
 import line_assets as assets
+import line_maker as maker
 
 
 def candidate(board="BGO"):
@@ -151,6 +153,24 @@ class ControlledAgentTests(unittest.TestCase):
         self.assertIs(unchanged, old)
         self.assertEqual(filled, [])
 
+    def test_xhs_rejects_douyin_copy_and_uses_independent_storyboard(self):
+        z = candidate()
+        z.update(dialogue="单人兼容", partner_action="", partner_mood="",
+                 body="窗边的光慢慢移过来，把这一刻收进今天的图文里。",
+                 parts=["窗边的光慢慢移过来", "把这一刻收进今天"], title="光线刚刚好")
+        good = agents.copy_agent("BGO", "xhs", z)
+        self.assertTrue(good["approved"], good["issues"])
+        storyboard = agents.storyboard_agent("BGO", "xhs", z)
+        self.assertTrue(all("通用绿幕" not in shot["visual_need"] for shot in storyboard["shots"]))
+        self.assertTrue(all("自带音效" not in shot["audio_need"] for shot in storyboard["shots"]))
+        z["body"] = "夜场BGO候场，姐妹用绿幕自带音效补刀。"
+        bad = agents.copy_agent("BGO", "xhs", z)
+        self.assertFalse(bad["approved"])
+        self.assertIn("XHS_INDEPENDENT", {x["code"] for x in bad["issues"]})
+        z.update(body="今天只记录一件小事。", dialogue="双人补刀", partner_action="笑-憋笑-吃瓜", partner_mood="憋笑")
+        dual = agents.copy_agent("BGO", "xhs", z)
+        self.assertIn("XHS_ROUTE", {x["code"] for x in dual["issues"]})
+
     def test_model_storyboard_contract_and_fixed_timeline(self):
         plan = {"shots": [
             {"at": 0, "seconds": 2.12, "text": "领队刚举手", "mood": "欢快", "action": "手舞足蹈",
@@ -182,6 +202,34 @@ class ControlledAgentTests(unittest.TestCase):
             self.assertFalse(result["can_publish"])
             self.assertFalse(result["publish_action"])
             self.assertEqual(result["model_issues_accepted"], 1)
+
+    def test_model_storyboard_rejects_cross_route_dialogue(self):
+        plan = {"shots": [
+            {"at": 0, "seconds": 2.12, "text": "完全不相关的候场句", "mood": "欢快", "action": "手舞足蹈",
+             "visual_need": "BGO底图", "audio_need": "底图原声静音"},
+            {"at": 2.3, "seconds": 3.2, "text": "全组先笑了", "mood": "憋笑", "action": "笑-憋笑-吃瓜",
+             "reaction_type": "通用绿幕", "visual_need": "通用绿幕", "audio_need": "绿幕自带音效"}]}
+        result = agents.model_storyboard_agent("BGO", "dy", candidate(), plan, 5.5, 2.3)
+        self.assertFalse(result["approved"])
+        self.assertIn("MODEL_SHOT_COPY", {x["code"] for x in result["issues"]})
+
+    def test_green_tail_padding_and_source_background_gate(self):
+        self.assertGreaterEqual(maker.green_padding({"seconds": 3.2, "source_seconds": 3.2, "pad_mode": ""}), .12)
+        self.assertAlmostEqual(maker.green_padding({"seconds": 5.5, "source_seconds": 1, "pad_mode": "freeze"}), 4.62)
+        pixels = 64 * 64
+        green = bytes([0, 255, 0]) * (pixels // 2) + bytes([210, 210, 210]) * (pixels // 2)
+        yellow = bytes([255, 255, 0]) * (pixels // 2) + bytes([80, 80, 180]) * (pixels // 2)
+        task = {"layers": [
+            {"role": "绿幕", "label": "我", "path": "valid.mp4", "start": 0, "seconds": 3.2, "source_seconds": 3.2},
+            {"role": "绿幕", "label": "姐妹", "path": "yellow.mp4", "start": 0, "seconds": 3.2, "source_seconds": 3.2}]}
+        def frame(command, **kwargs):
+            path = command[command.index("-i") + 1]
+            return mock.Mock(returncode=0, stdout=green if path == "valid.mp4" else yellow)
+        with mock.patch.object(maker.subprocess, "run", side_effect=frame):
+            report = maker.green_source_report(task)
+        self.assertGreaterEqual(report[0]["min_green_ratio"], .08)
+        self.assertGreaterEqual(report[0]["min_subject_ratio"], .005)
+        self.assertLess(report[1]["min_green_ratio"], .08)
 
 
 class MaterialReviewTests(unittest.TestCase):
@@ -231,6 +279,9 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.old_green = assets.GREEN
         self.old_emotion_dirs = assets.EMOTION_DIRS.copy()
         self.old_copy = assets.COPY.copy()
+        self.old_verify = maker.verify_render
+        maker.verify_render = lambda task, path: {"decoded_frames": round(task["length"] * 25), "expected_frames": round(task["length"] * 25),
+            "green_coverage": [], "hard_faults": [], "warnings": [], "codes": [], "full_decode": True}
         for scope, folder in [("BGO/抖音", "bgo"), ("商务KTV/抖音", "ktv"), ("BGO/小红书", "xhs")]:
             path = self.root / folder
             path.mkdir()
@@ -256,6 +307,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
         assets.GREEN = self.old_green
         assets.EMOTION_DIRS = self.old_emotion_dirs
         assets.COPY = self.old_copy
+        maker.verify_render = self.old_verify
         self.tmp.cleanup()
 
     def fake_finish(self, c, task, offline=False):
@@ -270,7 +322,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
                           "internal": offline}
         task["state"] = "内部待审" if offline else "待验片"
 
-    def create_auto(self, platform="dy", board="BGO", include_green=True):
+    def create_auto(self, platform="dy", board="BGO", include_green=True, green_duration=8):
         db_path = assets.STORE / "desk.db"
         db = sqlite3.connect(db_path)
         try:
@@ -284,7 +336,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 insert(db, media(assets.FIXED[board + "/抖音"], "base.mp4", "底图", board + "/抖音"))
                 if include_green:
                     for emotion in assets.EMOTIONS:
-                        insert(db, media(assets.EMOTION_DIRS[emotion], "green-" + emotion + ".mp4", "绿幕", emotion))
+                        insert(db, media(assets.EMOTION_DIRS[emotion], "green-" + emotion + ".mp4", "绿幕", emotion, duration=green_duration))
             payload = {"platform": platform, "qty": 1, "token": "auto-test-0001", "auto": True}
             if platform == "dy":
                 payload["board"] = board
@@ -301,6 +353,14 @@ class FixedProgramRegressionTests(unittest.TestCase):
         finally:
             db.close()
 
+    def write_task(self, task):
+        db = sqlite3.connect(assets.STORE / "desk.db")
+        try:
+            with db:
+                db.execute("update tasks set status=?,info=? where id=?", (task["state"], json.dumps(task, ensure_ascii=False), task["id"]))
+        finally:
+            db.close()
+
     def test_auto_pipeline_reaches_local_receipt_and_keeps_green(self):
         key = self.create_auto()
         original_finish = api.finish
@@ -311,11 +371,14 @@ class FixedProgramRegressionTests(unittest.TestCase):
             first_green = [x["sha"] for x in task["layers"] if x["role"] == "绿幕"]
             self.assertEqual(task["state"], "内部已完成")
             self.assertEqual(task["auto"]["progress"], 100)
-            self.assertEqual(task["auto"]["status"], "awaiting_review")
+            self.assertEqual(task["auto"]["status"], "completed")
             self.assertEqual([x["role"] for x in task["layers"]], ["底图", "绿幕", "绿幕"])
             self.assertTrue(task["result"]["internal"])
             self.assertTrue(task["internal_only"])
-            self.assertFalse(task["qc"]["approved"])
+            self.assertTrue(task["qc"]["approved"])
+            self.assertTrue(task["qc"]["automatic"])
+            self.assertTrue(task["qc"]["mobile_review_required"])
+            self.assertFalse(task["postproduction"]["auto_publish"])
             self.assertTrue(task["qc"]["automatic"])
             self.assertEqual(task["auto_receipt"]["state"], "simulated")
             self.assertNotIn("package", task)
@@ -329,7 +392,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
             task = self.read_task(key)
             second_green = [x["sha"] for x in task["layers"] if x["role"] == "绿幕"]
             self.assertEqual(first_green, second_green)
-            self.assertEqual(task["auto"]["attempt"], 2)
+            self.assertEqual(task["auto"]["attempt"], 1)
             self.assertEqual(task["layers"][0]["volume"], 0)
             self.assertEqual(task["layers"][1]["volume"], 100)
             self.assertEqual(task["layers"][2]["volume"], 100)
@@ -342,9 +405,11 @@ class FixedProgramRegressionTests(unittest.TestCase):
         key = self.create_auto(include_green=False)
         api.run_auto(key)
         task = self.read_task(key)
-        self.assertEqual(task["state"], "缺辅助素材")
-        self.assertEqual(task["auto"]["status"], "blocked")
+        self.assertEqual(task["state"], "失败队列")
+        self.assertEqual(task["auto"]["status"], "failed")
         self.assertEqual(task["auto"]["step"], 6)
+        self.assertEqual(task["auto"]["attempt"], 4)
+        self.assertEqual(len(task["auto"]["retry_history"]), 3)
         self.assertIn("绿幕", task["reason"])
         self.assertNotIn("result", task)
         self.assertNotIn("auto_receipt", task)
@@ -464,6 +529,91 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.assertFalse(result["published"])
         self.assertEqual(result["writes"], {"tasks": 0, "events": 0, "assets": 0})
         self.assertTrue(result["model"]["validated_by_fixed_program"])
+
+    def test_short_greens_are_frozen_to_cover_the_last_frame(self):
+        key = self.create_auto(green_duration=1)
+        original_finish = api.finish
+        api.finish = self.fake_finish
+        try:
+            api.run_auto(key)
+            task = self.read_task(key)
+            greens = [x for x in task["layers"] if x["role"] == "绿幕"]
+            self.assertEqual(task["auto"]["status"], "completed")
+            self.assertEqual([x["seconds"] for x in greens], [5.5, 3.2])
+            self.assertEqual([x["source_seconds"] for x in greens], [1, 1])
+            self.assertTrue(all(x["pad_mode"] == "freeze" for x in greens))
+            self.assertEqual(greens[0]["at"], 0)
+            self.assertEqual(greens[1]["at"] + greens[1]["seconds"], task["length"])
+            self.assertEqual(greens[0]["audio_seconds"], task["split"])
+        finally:
+            api.finish = original_finish
+
+    def test_hard_fault_rotates_assets_and_renders_again_automatically(self):
+        key = self.create_auto()
+        db = sqlite3.connect(assets.STORE / "desk.db")
+        try:
+            with db:
+                insert(db, media(assets.FIXED["BGO/抖音"], "base-alt.mp4", "底图", "BGO/抖音"))
+                for emotion in assets.EMOTIONS:
+                    insert(db, media(assets.EMOTION_DIRS[emotion], "alt-" + emotion + ".mp4", "绿幕", emotion))
+        finally:
+            db.close()
+        original_finish, original_quality = api.finish, api.machine_quality
+        calls = []
+        def fail_once(c, task):
+            calls.append(task["layers"][0]["sha"])
+            if len(calls) == 1:
+                raise api.AutoHardFault("测试素材硬伤", "素材", ["TEST_HARD"])
+            return original_quality(c, task)
+        api.finish, api.machine_quality = self.fake_finish, fail_once
+        try:
+            api.run_auto(key)
+            task = self.read_task(key)
+            self.assertEqual(task["auto"]["status"], "completed")
+            self.assertEqual(task["auto"]["attempt"], 2)
+            self.assertNotEqual(calls[0], calls[1])
+            self.assertEqual(len(task["auto"]["retry_history"]), 1)
+            self.assertTrue(task["auto"]["excluded"])
+        finally:
+            api.finish, api.machine_quality = original_finish, original_quality
+
+    def test_checkpoint_resumes_after_completed_matching_step(self):
+        key = self.create_auto()
+        original_finish = api.finish
+        api.finish = self.fake_finish
+        try:
+            api.run_auto(key)
+            task = self.read_task(key)
+            task["auto"].update(status="running", step=6, phase="completed", progress=50)
+            task["state"] = "素材匹配中"
+            self.write_task(task)
+            api.run_auto(key)
+            resumed = self.read_task(key)
+            self.assertEqual(resumed["auto"]["status"], "completed")
+            self.assertEqual(resumed["auto"]["step"], 10)
+            self.assertEqual(resumed["result"]["sha"], task["result"]["sha"])
+        finally:
+            api.finish = original_finish
+
+    def test_ai_warning_is_flagged_and_flows_without_human_wait(self):
+        key = self.create_auto()
+        task = self.read_task(key)
+        task["auto"]["ai"] = {"status": "ready", "model": "unit-model", "message": "test"}
+        task["auto"]["ai_bundle"] = {"quality": {"issues": [{"code": "AI_NOTE", "node": "文案", "severity": "warning", "message": "存疑但继续"}]}}
+        self.write_task(task)
+        original_finish = api.finish
+        api.finish = self.fake_finish
+        try:
+            api.run_auto(key)
+            result = self.read_task(key)
+            self.assertEqual(result["auto"]["status"], "completed")
+            self.assertEqual(result["auto"]["quality"]["decision"], "flag_and_continue")
+            self.assertTrue(result["auto"]["quality"]["ai_review"])
+            self.assertTrue(result["qc"]["approved"])
+            self.assertEqual(result["qc"]["flag_count"], 2)  # AI warning + visual-review marker
+            self.assertNotIn("package", result)
+        finally:
+            api.finish = original_finish
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261218-U3.3-F16"
+VERSION = "20261218-U3.5-F18"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")
@@ -63,6 +63,11 @@ def _copy(board, platform, candidate):
             issues.append(problem("COPY_NOT_PROGRESSIVE", "文案", "我和姐妹的台词不能重复，第二句必须补刀递进"))
     if z.get("reaction_type") != "通用绿幕" or z.get("action") not in EMOTIONS or dual and z.get("partner_action") not in EMOTIONS:
         issues.append(problem("REACTION_INVALID", "文案", "反应类型须为通用绿幕，双方 action 须为四类情绪之一"))
+    if platform == "xhs":
+        if z["dialogue"] != "单人兼容":
+            issues.append(problem("XHS_ROUTE", "文案", "小红书仅支持独立图文，禁止使用抖音双角色结构"))
+        if re.search(r"(?:夜场|BGO|商务\s*KTV|包房|绿幕|姐妹|领队|候场|排练|话筒|点歌屏|自带音效|配音|BGM)", " ".join([z.get("title", ""), z.get("body", ""), *parts]), re.I):
+            issues.append(problem("XHS_INDEPENDENT", "文案", "小红书文案不得串用抖音业务、双角色或绿幕音频内容"))
     if FORBIDDEN.search(" ".join([z.get("title", ""), z.get("body", ""), *parts])):
         issues.append(problem("COPY_UNSAFE", "文案", "文案含联系方式、过度承诺或异常标点"))
     z["parts"] = parts
@@ -92,14 +97,14 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
             {"seq": 1, "at": 0, "seconds": round(split - .18, 2),
              "text": ("我：" if dual else "") + z["parts"][0], "mood": z["mood"] if dual else "铺垫",
              "action": z["action"], "reaction_type": z["reaction_type"],
-             "visual_need": board + "底图" + ("＋通用绿幕／我／" + z["action"] if dual else ""),
-             "audio_need": "底图静音" + ("，仅保留“我”绿幕自带音效" if dual else "")},
+            "visual_need": "小红书独立单图／生活画面" if platform == "xhs" else board + "底图" + ("＋通用绿幕／我／" + z["action"] if dual else ""),
+            "audio_need": "独立图文不使用绿幕、配音或BGM" if platform == "xhs" else "底图静音" + ("，仅保留“我”绿幕自带音效" if dual else "")},
             {"seq": 2, "at": split, "seconds": round(length - split, 2),
              "text": ("姐妹：" if dual else "") + z["parts"][1],
              "mood": z["partner_mood"] if dual else z["mood"],
              "action": z["partner_action"] if dual else z["action"], "reaction_type": z["reaction_type"],
-             "visual_need": "通用绿幕／" + ("姐妹／" + z["partner_action"] if dual else z["action"] + "／" + z["mood"]),
-             "audio_need": "底图静音，仅保留" + ("“姐妹”绿幕自带音效，与前段分时播放" if dual else "绿幕自带音效")}
+             "visual_need": "小红书独立单图／文字标记" if platform == "xhs" else "通用绿幕／" + ("姐妹／" + z["partner_action"] if dual else z["action"] + "／" + z["mood"]),
+             "audio_need": "独立图文无音轨" if platform == "xhs" else "底图静音，仅保留" + ("“姐妹”绿幕自带音效，与前段分时播放" if dual else "绿幕自带音效")}
         ]
     result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
                       fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
@@ -138,6 +143,9 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
         except (KeyError, TypeError, ValueError, OverflowError):
             item["at"], item["seconds"] = -1, -1
             issues.append(problem("MODEL_SHOT_TIME", "渲染", "模型分镜缺少有效时间"))
+        parts = z.get("parts", [])
+        if i <= len(parts) and parts[i - 1] not in item["text"]:
+            issues.append(problem("MODEL_SHOT_COPY", "文案", "每段分镜必须对应当前路线的原台词，不得串用其他业务内容"))
         if i == 2:
             reaction = shot.get("reaction_type")
             item["reaction_type"] = reaction

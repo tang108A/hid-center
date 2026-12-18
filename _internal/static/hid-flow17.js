@@ -30,7 +30,7 @@ function showMedia(final=false){
 function switchView(on){
  root.classList.toggle('wf-on',on);
  if(!on&&dlg.open)dlg.close();
- if(on)refresh(t?.id).then(()=>{if(['queued','running'].includes(t?.auto?.status))followAuto()}).catch(fault);window.dispatchEvent(new Event('resize'))
+ if(on)refresh(t?.id).then(()=>{if(['queued','running','retrying'].includes(t?.auto?.status))followAuto()}).catch(fault);window.dispatchEvent(new Event('resize'))
 }
 // Public chart numbers are independent of the editor indexes used by commit().
 const stepNo=[1,4,5,6,7,8,9];
@@ -68,16 +68,16 @@ function rail(){
 function autoStrip(){
  const a=t?.auto;
  if(!a)return '<section class="wauto wauto-empty"><b>三选一自动生产</b><span>开始 → 抖音 BGO／商务 KTV／小红书 → 02–10 自动推进</span><small>真实对外提交仍需人工确认</small>'+btn('开始选择','new','accent')+'</section>';
- const active=['queued','running'].includes(a.status),blocked=a.status==='blocked',done=a.status==='awaiting_review';
- const label=({queued:'等待调度',running:'自动运行中',blocked:'受阻待处理',paused:'已暂停',awaiting_review:'内部链已完成',manual:'已转人工',cancelled:'已作废'})[a.status]||a.status;
- return '<section class="wauto '+(blocked?'blocked':done?'complete':'')+'"><div class="wautotitle"><b>自动生产链</b><em>'+esc(label)+'</em><strong>'+esc(a.progress||0)+'%</strong></div><div class="wautobar"><i style="width:'+Math.max(0,Math.min(100,a.progress||0))+'%"></i></div><p>'+esc(a.error||a.message||'准备执行')+'</p><div class="wautosteps">'+Array.from({length:9},(_,i)=>{const n=i+2;return '<span class="'+((a.step||1)>n||done?'done':(a.step||1)===n?'now':'')+'">'+num(n)+'</span>'}).join('')+'</div><div class="wautoactions">'+btn('整链画面','auto:detail')+(blocked?btn('自动重试','auto_retry','accent'):'')+(active?btn('暂停','pause'):'')+(done?btn('查看内部成片','auto:detail','accent'):'')+'</div></section>'
+ const active=['queued','running','retrying'].includes(a.status),blocked=['blocked','failed'].includes(a.status),done=['awaiting_review','completed'].includes(a.status);
+ const label=({queued:'等待调度',running:'自动运行中',retrying:'自动重试中',blocked:'受阻待处理',failed:'失败队列',paused:'已暂停',awaiting_review:'旧版内部完成',completed:'内部链已完成',manual:'已转人工',cancelled:'已作废'})[a.status]||a.status;
+ return '<section class="wauto '+(blocked?'blocked':done?'complete':'')+'"><div class="wautotitle"><b>全自动生产链</b><em>'+esc(label)+'</em><strong>'+esc(a.progress||0)+'%</strong></div><div class="wautobar"><i style="width:'+Math.max(0,Math.min(100,a.progress||0))+'%"></i></div><p>'+esc(a.error||a.message||'准备执行')+'</p><div class="wautosteps">'+Array.from({length:9},(_,i)=>{const n=i+2;return '<span class="'+((a.step||1)>n||done?'done':(a.step||1)===n?'now':'')+'">'+num(n)+'</span>'}).join('')+'</div><div class="wautoactions">'+btn('整链画面','auto:detail')+(blocked?btn('失败队列重新自动跑','auto_retry','accent'):'')+(done?btn('查看内部成片','auto:detail','accent'):'')+'</div></section>'
 }
 function draw(){
  const automatic=!!t?.auto?.enabled,no=automatic?Math.max(1,Math.min(10,t.auto.step||1)):t?.state==='待确认稿'?10:stepNo[stage()],status=t?.state||'待创建';
  const receipt=t?.receipts?.[0];
  const receiptStatus=receipt&&({unknown:'结果不明',review:'待核对',failed:'执行失败',verified:'已核验',simulated:'试运行',prepared:'仅准备',cancelled:'已取消',skipped:'已跳过',queued:'排队中',submitted:'等回执'})[receipt.state];
- const autoActive=!!t&&['queued','running'].includes(t.auto?.status),autoBlocked=t?.auto?.status==='blocked';
- const hold=!!t&&(autoBlocked||['unknown','failed','review','cancelled','skipped'].includes(receipt?.state)||['缺底图','缺辅助素材','渲染异常','转人工','已暂停','已作废','自动受阻'].includes(status)||status.startsWith('退回')||(!automatic&&!(status in stageIndex)));
+ const autoActive=!!t&&['queued','running','retrying'].includes(t.auto?.status),autoBlocked=['blocked','failed'].includes(t?.auto?.status);
+ const hold=!!t&&(autoBlocked||['unknown','failed','review','cancelled','skipped'].includes(receipt?.state)||['缺底图','缺辅助素材','渲染异常','失败队列','转人工','已暂停','已作废','自动受阻'].includes(status)||status.startsWith('退回')||(!automatic&&!(status in stageIndex)));
  const locked=!t||autoActive||['已暂停','已作废'].includes(status)||!!t.package;
  const hints={'内部待审':'请核对样片和素材授权','待匹配':'文案和分镜已保存，请选择底图','待质检':'请逐项核对画面与文案','待渲染':'质检已通过，可以渲染成片','待验片':'请检查画面与声音','待交接':'请先试运行，再交接待确认稿','待确认稿':'已交接，发布结果以回执为准','退回渲染':'渲染已退回，请先重新质检','已暂停':'恢复后可继续处理','已作废':'可另存文案或新建任务'};
  const hint=t?.auto?.message||(t?.receipts?.[0]&&receiptLabel(t.receipts[0]))||(status==='退回渲染'?hints[status]:t?.reason||hints[status])||(t?'点击节点查看详情':'先选发布平台；抖音再选业务板块，小红书进入独立图文');
@@ -105,8 +105,8 @@ function draw(){
  '<div class="woptions">'+chip('wplatpick',ps[t?.platform]||'先选平台',Object.keys(ps).length,'branch:platform')+chip('wboardpick',t?.platform==='xhs'?'抖音业务已断开':t?.board||'抖音再选板块',t?.platform==='dy'?state.boards.length:0,'branch:board',t?.platform!=='dy')+'</div>'+
  '<div class="wproduce">'+production+'</div>'+
  '<div class="wmodes">'+Object.entries(modes).map(([k,name])=>btn(name,'intent:'+k,t?.mode===k?'chosen':'')).join('')+'</div>'+
- '<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>'+
- '<button type="button" data-wf="reject" class="wloop" '+(locked?'disabled':'')+'>退回文案、素材或渲染</button>'+
+ (automatic?'<div class="wqc"><span>机器质量门自动流转 · 前段无人工等待</span></div>':'<div class="wqc">'+btn('↶ 打回','reject','wback',locked)+btn('转人工','manual','whuman',locked)+btn('通过交接 →','pass','wpass',!t)+'</div>')+
+ (automatic?'':'<button type="button" data-wf="reject" class="wloop" '+(locked?'disabled':'')+'>退回文案、素材或渲染</button>')+
  (missing?'<button type="button" class="wmissing" data-wf="'+steps[no-1][1]+'">'+esc(status)+'</button>':'')+
  '<svg id="wwires" aria-hidden="true"></svg></div></div>'+rail()+'</div>'+
  '<footer class="wfoot"><span>已走过</span><span>当前</span><span>受阻</span><span>待处理</span><span>退回路径</span><b>本地制作</b><small>交接后需人工确认</small></footer>';
@@ -130,7 +130,7 @@ function fit(){
  put(produce,(center(4)+center(6))*.5,upper);
  put(intents,Math.min(center(9),center(10)-intents.offsetWidth/2-14),upper);
  put(qc,center(7),lower);
- put(loop,(center(4)+center(6))*.5,Math.min(r.height-24,lower+Math.min(r.height*.165,105)));
+ if(loop)put(loop,(center(4)+center(6))*.5,Math.min(r.height-24,lower+Math.min(r.height*.165,105)));
  if(miss)put(miss,Math.min(center(+$('.wnode.stop').dataset.n),pos(intents,0)[0]-16-miss.offsetWidth/2),upper);
  let html='';
  function wire(points,c,arrow=true){
@@ -176,21 +176,19 @@ function fit(){
   const [,h]=pos(el,.5,1),[u,v]=pos(nodes[n],.5,0);
   wire([[u,h],[u,v]],'fork',false)
  }
- const [x,h]=pos(nodes[7],.5,1),[back,human,pass]=qc.children;
- for(const [el,c] of [[back,'warn'],[human,'human'],[pass,'pass']]){
-  const [u,v]=pos(el,.5,0);
-  const mid=(h+v)*.5;
-  wire([[x,h],[x,mid],[u,mid],[u,v-3]],c)
+ if(qc.children.length===3&&loop){
+  const [x,h]=pos(nodes[7],.5,1),[back,human,pass]=qc.children;
+  for(const [el,c] of [[back,'warn'],[human,'human'],[pass,'pass']]){
+   const [u,v]=pos(el,.5,0);const mid=(h+v)*.5;
+   wire([[x,h],[x,mid],[u,mid],[u,v-3]],c)
+  }
+  const [pa,pb]=pos(pass,1),[u,v]=pos(nodes[8],.62,1);
+  wire([[pa,pb],[u,pb],[u,v+3]],'pass');
+  const [bx,by]=pos(back,.5,1),[lx,ly]=pos(loop,0),[ex]=pos(loop,1);
+  const [xx,yy]=pos(nodes[4],.5,1),[px,bot]=pos(nodes[8],.86,1);
+  wire([[bx,by],[bx,ly],[ex+2,ly]],'warn',false);wire([[lx,ly],[xx,ly],[xx,yy+3]],'warn');
+  const [mx,my]=pos(nodes[6],.22,1);wire([[mx,ly],[mx,my+3]],'warn');wire([[bx,ly],[px,ly],[px,bot+3]],'warn')
  }
- const [pa,pb]=pos(pass,1),[u,v]=pos(nodes[8],.62,1);
- wire([[pa,pb],[u,pb],[u,v+3]],'pass');
- const [bx,by]=pos(back,.5,1),[lx,ly]=pos(loop,0),[ex]=pos(loop,1);
- const [xx,yy]=pos(nodes[4],.5,1),[px,bot]=pos(nodes[8],.86,1);
- wire([[bx,by],[bx,ly],[ex+2,ly]],'warn',false);
- wire([[lx,ly],[xx,ly],[xx,yy+3]],'warn');
- const [mx,my]=pos(nodes[6],.22,1);
- wire([[mx,ly],[mx,my+3]],'warn');
- wire([[bx,ly],[px,ly],[px,bot+3]],'warn');
  if(miss){const [u,v]=pos(miss,.5,1),[cx,cy]=pos(nodes[current],.5,0);wire([[u,v],[u,(v+cy)/2],[cx,(v+cy)/2],[cx,cy]],'human',false)}
  svg.innerHTML=html
 }
@@ -211,18 +209,19 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('三选一自动模式')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书，自动执行 02–10 的内部试样链。自动重试会先刷新 D 盘索引；缺底图或任一角色绿幕时停在 06。10 的本地回传不代表平台发布。')+title('01–03　建立任务')+note('抖音才开放 BGO／商务 KTV：BGO 读取酒吧底素材和酒吧话术，商务 KTV 读取包房底素材和包房话术。小红书切断抖音业务分叉，只进入独立图文。')+title('04–06　制作内容')+note('04 输出顶部场景句、我台词、姐妹补刀和双方四情绪标签，每句不超过 7 字；05 先我后姐妹；06 我在左、姐妹在右，匹配两条不同绿幕。底图裁满 9:16 且静音，两段绿幕音效分时播放，不配 BGM 或独立配音。')+title('07–08　质检与渲染')+note('检查黑屏、黑边、抠像、角色位置、字幕递进、分时音效和素材范围。打回、转人工及渲染退回均保留；自动质检不冒充人工实看。')+title('09–10　执行与回传')+note('本机试运行和本地回执不是对外发布。真实交接仍需人工实看、授权核验和最后确认；不新增定时自动化。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('F18 一次自动跑通')+note('点新任务后选择抖音 BGO、抖音商务 KTV 或小红书。一次点击自动执行 AI 文案（未就绪则本地兜底）、分镜、素材持久轮换、机器质量门、末帧补齐、自动重试、失败队列和本地回传。每个节点落盘，服务重启从检查点续跑。')+title('01–06　制作内容')+note('三路线仍严格分开。抖音我在左、姐妹在右，双方四情绪绿幕画面都覆盖片尾，原片不足时冻结末帧补齐；底图静音，两段绿幕音效分时播放。小红书只走独立图文。')+title('07　机器质量门')+note('本地固定规则与可用 AI 复核。通过即流转；warning/manual 只打存疑标记继续；block 自动换素材或文案后重渲。AI 不可用会明确记录降级，不等待登录或人工修改。')+title('08–10　渲染与后段边界')+note('逐帧解码并核验首末帧、帧数和绿幕覆盖。失败自动重试，达到上限进入失败队列。人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
 function passInfo(){
  if(!t)return start();
+ if(t.auto?.enabled)return autoDetails();
  const n=t.package?10:stepNo[stage()],next=steps[n-1];
  const body=[[7,'内容质检','核对画面、文案、授权及标记'],[8,'渲染与验片','输出成品后填写验片意见'],[9,'试运行与交接','选择执行意向并人工确认']].map(([i,name,info])=>'<article class="wshot"><b>'+num(i)+'　'+name+'　·　'+(n>i?'已完成':n===i?esc(t.state):'待处理')+'</b>'+note(info)+'</article>').join('');
  modal('通过交接',note('当前进度　'+t.state+'。请按顺序完成检查，交接只会生成待确认稿。')+body,btn('进入 '+num(n)+' '+next[0],next[1],'accent'))
 }
 function issueList(items,empty='没有发现结构性问题，仍需人工实看。'){
- return items?.length?'<ul class="wissues">'+items.map(x=>'<li class="sev-'+esc(x.severity)+'"><b>'+esc(x.node)+' · '+esc(({block:'需处理',warning:'提醒',manual:'人工实看'})[x.severity]||x.severity)+'</b><span>'+esc(x.message)+'</span></li>').join('')+'</ul>':note(empty)
+ return items?.length?'<ul class="wissues">'+items.map(x=>'<li class="sev-'+esc(x.severity)+'"><b>'+esc(x.node)+' · '+esc(({block:'硬伤自动重试',warning:'存疑续传',manual:'存疑续传'})[x.severity]||x.severity)+'</b><span>'+esc(x.message)+'</span></li>').join('')+'</ul>':note(empty)
 }
 function inlineAdvice(kind){
  const names={copy:'文案建议',storyboard:'分镜建议',quality:'质检建议'},result=agentResult?.[kind];
@@ -287,11 +286,27 @@ async function qualityBoard(){
 function autoDetails(){
  if(!t?.auto)return start();
  const a=t.auto,report=a.quality||{};
- const chain=Array.from({length:9},(_,i)=>{const n=i+2,done=(a.step||1)>n||a.status==='awaiting_review';return '<article class="wautoevent '+(done?'done':(a.step||1)===n?'now':'')+'"><b>'+num(n)+'　'+esc(steps[n-1][0])+'</b><span>'+esc(done?'已完成':(a.step||1)===n?(a.error||a.message):'等待前序节点')+'</span></article>'}).join('');
- modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+(a.error?note('受阻原因：'+a.error):'')+chain+title('固定程序质检')+(report.issues?issueList(report.issues):note('尚未进入固定程序质检。自动质检不等于人工实看或授权通过。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(a.status==='blocked'?btn('修复后自动重试','auto_retry','accent'):'')+btn('转人工','manual','',a.status==='manual')+btn('关闭','close'),true)
+ const chain=Array.from({length:9},(_,i)=>{const n=i+2,done=(a.step||1)>n||['awaiting_review','completed'].includes(a.status);return '<article class="wautoevent '+(done?'done':(a.step||1)===n?'now':'')+'"><b>'+num(n)+'　'+esc(steps[n-1][0])+'</b><span>'+esc(done?'已完成':(a.step||1)===n?(a.error||a.message):'等待前序节点')+'</span></article>'}).join('');
+ const coverage=t.result?.meta?.frame_check?.green_coverage||[];
+ modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+(a.ai.model||''):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('关闭','close'),true)
+}
+async function withTimeout(promise,ms,label){
+ let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+'超时，已自动降级')),ms)})])}finally{clearTimeout(timer)}
 }
 async function createAuto(platform,board){
  const payload={op:'create',auto:true,platform,qty:1,token};if(platform==='dy')payload.board=board;
+ const err=$('.werror');if(err)err.textContent='正在自动写文案并执行 AI 复核，无需中途确认…';
+ try{
+  const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');
+  if(status.state!=='ready')throw Error(status.message||'真实模型未就绪，使用本地自动文案');
+  const seed={board:platform==='xhs'?'BGO':board,platform,length:5.5,split:2.3,copy:{},layers:[],tags:[]};
+  const generated=await withTimeout(window.HIDAgentModel.generateAll(seed,null,async(input,external)=>agentApi(external?'model-shadow':'shadow',{board:seed.board,platform,length:5.5,split:2.3,...input})),75000,'AI文案与复核');
+  if(!generated.result.storyboard?.approved)throw Error('模型分镜未通过本路线台词与时间线复核，已自动使用本地合格分镜');
+  payload.candidate=generated.result.copy.copy;
+  const modelIssues=(generated.result.quality?.issues||[]).filter(x=>x.source==='model');
+  payload.ai_bundle={storyboard:generated.result.storyboard,quality:{issues:modelIssues}};
+  payload.ai={status:'ready',model:generated.model,message:'同一次开始内完成真实文案、分镜和结构化AI复核'};
+ }catch(error){window.HIDAgentModel.cancel();payload.ai={status:'local_fallback',message:(error.message||String(error)).slice(0,240)}}
  const r=await action(payload);if(dlg.open)dlg.close();await refresh(r.id);followAuto()
 }
 async function retryAuto(){
@@ -309,15 +324,15 @@ function followAuto(){
  clearInterval(autoPoll);
  autoPoll=setInterval(async()=>{
   if(lock||autoBusy||!t?.auto)return;
-  if(!['queued','running'].includes(t.auto.status)){clearInterval(autoPoll);return}
+  if(!['queued','running','retrying'].includes(t.auto.status)){clearInterval(autoPoll);return}
   autoBusy=true;
-  try{await refresh(t.id);if(!['queued','running'].includes(t?.auto?.status))clearInterval(autoPoll)}catch(e){clearInterval(autoPoll);fault(e)}finally{autoBusy=false}
+  try{await refresh(t.id);if(!['queued','running','retrying'].includes(t?.auto?.status))clearInterval(autoPoll)}catch(e){clearInterval(autoPoll);fault(e)}finally{autoBusy=false}
  },1200)
 }
 function feedback(){
  if(!t)return start();
  const receipts=[...(t.auto_receipt?[t.auto_receipt]:[]),...(t.receipts||[])];
- modal('10　发布回传',title(t.copy.title)+note(t.auto_receipt?'自动链已完成本机内部回传；这不是平台发布成功，未操作手机。':t.package?'已交接待确认稿，发布结果请核对下方回执。':'尚未交接待确认稿。完成质检、渲染和验片后，在第 09 步选择执行方式。')+
+ modal('10　发布回传',title(t.copy.title)+note(t.auto_receipt?'前段已自动完成本机内部回传；这不是平台发布成功。人工终审、暂停、存草稿和发布确认在手机端后段执行。':t.package?'已交接待确认稿，发布结果请核对下方回执。':'尚未交接待确认稿。完成质检、渲染和验片后，在第 09 步选择执行方式。')+
  title('本稿回执 · '+receipts.length)+(receipts.map(x=>'<article class="wshot"><b>'+esc(receiptLabel(x))+'　'+esc(({dry_run:'试运行',live:'实机',...modes})[x.mode]||x.mode)+'</b>'+note(x.run_at+'　'+(x.device_id?x.device_id+' 号机':'仅本机')+'　'+x.run_id)+(x.note?note(x.note):'')+'</article>').join('')||note('尚无手机回执'))+
  title('任务记录')+t.log.map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),
  btn('刷新回执','receipt')+(t.auto?btn('查看自动整链','auto:detail','accent'):t.package?btn('查看待确认稿','package','accent'):btn('查看执行方式','step:6','accent')))
@@ -354,7 +369,7 @@ function routeCard(platform,board){
 }
 function start(){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
- modal('01　开始 · 三选一',title('只选业务，后续自动完成')+'<div class="wroutes">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+routeCard('xhs','')+'</div>'+note('选择后立即创建 1 条明确标记的内部试样，并自动推进文案、分镜、匹配、固定程序质检、渲染、试运行和本地回传。缺素材会停在对应节点，可重试或转人工。')+'<div class="wsafety">不会自动调用真实模型、不会操作手机、不会对外发布。真实提交始终需要另存后人工实看、授权核验和最后确认。</div>',btn('高级手动分步','manual_start')+btn('取消','close','accent'))
+ modal('01　开始 · 三选一',title('只选业务，前段一次自动跑通')+'<div class="wroutes">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+routeCard('xhs','')+'</div>'+note('同一次开始自动写文案、生成时间线、轮换素材、机器质检、补帧渲染、失败重试和本地回传；状态逐步落盘，重启续跑。存疑只标记续传，硬伤自动换素材或文案。')+'<div class="wsafety">前段不设中途人工节点。人工终审、暂停、存草稿和发布确认全部留在手机端后段；此处不会操作手机或公开发布。AI 未就绪时明确标记并用本地合格文案兜底。</div>',btn('高级手动分步（旧稿兼容）','manual_start')+btn('取消','close','accent'))
 }
 function manualStart(plat='',name=''){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
@@ -402,6 +417,7 @@ function tags(){
 
 function step(k){
  if(!t)return start();
+ if(t.auto?.enabled)return autoDetails();
  const c=t.copy,pic=t.platform==='xhs',blocked=['已作废','已暂停'].includes(t.state),locked=blocked||!!t.package;
  if(blocked)k=0;
  const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);

@@ -10,7 +10,7 @@ router=APIRouter(prefix='/factory-v6/line')
 mutex=threading.RLock()
 auto_mutex=threading.RLock()
 auto_threads={}
-AUTO_NAMES={2:'发布平台',3:'业务板块',4:'文案生成',5:'分镜时间线',6:'素材匹配',7:'固定程序质检',8:'内部渲染',9:'本机试运行',10:'本地回传'}
+AUTO_NAMES={2:'发布平台',3:'业务板块',4:'文案生成',5:'分镜时间线',6:'素材匹配',7:'机器质量门',8:'内部渲染',9:'本机试运行',10:'本地回传'}
 AUTO_RUNNING={2:'平台已确认',3:'业务已确认',4:'文案已生成',5:'分镜已生成',6:'素材匹配中',7:'自动质检中',8:'渲染中',9:'试运行中',10:'回传确认中'}
 def uid():return uuid.uuid4().hex
 def asset_key(slot):return slot['id']
@@ -40,8 +40,8 @@ def marks(t,x):
     hobby=random.choice(['高尔夫','弹钢琴','徒步','摄影','游泳','看电影']) if not ok else ''
     t['tags']=m.labels(height,alias,hobby)
     t['coords']=[[.68,.3],[.27,.68]]
-def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0,size='中',audio_seconds=None):
-    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),audio_seconds=round(duration if audio_seconds is None else audio_seconds,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,size=size,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
+def putlayer(x,role,at,duration,width=194,side='右',volume=0,green=False,label='',start=0,size='中',audio_seconds=None,source_seconds=None,pad_mode=''):
+    return dict(id=x['id'],sha=x['sha'],role=role,at=round(at,3),start=start,seconds=round(duration,3),source_seconds=round(duration if source_seconds is None else source_seconds,3),pad_mode=pad_mode,audio_seconds=round(duration if audio_seconds is None else audio_seconds,3),path=x['path'],name=x['name'],audio=x['audio'],side=side,width=width,size=size,volume=volume if x['audio'] else 0,green=green,label=label,tags=x['tags'],rights=x['rights'],labelRev=x.get('labelRev',0),scope=x.get('scope',''),kind=x.get('kind',''),checked=bool(x.get('checked') or x.get('fixed')))
 AUX=['绿幕']
 def candidates(c,role,action='',mood=''):
     rows=c.execute("select info from assets where role=? order by json_extract(info,'$.checked') desc,id",(role,)).fetchall()
@@ -55,8 +55,22 @@ def candidates(c,role,action='',mood=''):
         result.append(x)
     return result
 
+def rotating_pick(c,options,bucket,used=(),excluded=()):
+    """Persistent least-recent cursor; all choices stay inside the fixed matcher."""
+    blocked=set(used)|set(excluded)
+    available=[x for x in options if x['sha'] not in blocked]
+    if not available:return None
+    registry=b.meta(c,'f18_rotation',{})
+    cursor=int(registry.get(bucket,0) or 0)
+    chosen=available[cursor%len(available)]
+    registry[bucket]=cursor+1
+    b.setmeta(c,'f18_rotation',registry)
+    return chosen
+
+
 def suggest(c,t,base=None):
     k=m.enrich(t['copy']);t['match_notes']=[]
+    excluded=set(t.get('auto',{}).get('excluded',[]))
     typ='图片' if t['platform']=='xhs' else '视频'
     if typ=='图片':
         raw=c.execute("select info from assets where role='底图' and scope=? and kind='图片' order by id",(scope(t),)).fetchall()
@@ -66,7 +80,9 @@ def suggest(c,t,base=None):
     raw=[x for x in raw if Path(x['path']).is_relative_to(b.folder(t['board'],t['platform']))]
     raw=[x for x in raw if (x['kind']=='图片' or x['duration']>=t['length']) and x.get('quality')!='blocked']
     if not raw:return []
-    x=base or raw[(t['number']-1)%len(raw)];primary(t,x)
+    x=base or rotating_pick(c,raw,'base:'+scope(t),excluded=excluded)
+    if x is None:return []
+    primary(t,x)
     layers=[putlayer(x,'底图',0,t['length'],540,'中央',0)]
     t['match_notes'].append('底图原声默认静音；业务场景由固定文件夹锁定')
     if typ=='图片':
@@ -76,23 +92,26 @@ def suggest(c,t,base=None):
     specs=[('我',k['action'],0,t['length'],'左',t['split'])] if dual else [('',k['action'],at,t['length']-at,'中央',None)]
     if dual:specs.append(('姐妹',k['partner_action'],at,t['length']-at,'右',None))
     for label,emotion,start,available,side,audio_seconds in specs:
-        reaction=None
-        for v in candidates(c,'绿幕',emotion,k['mood']):
-            if v['sha'] in used or not v.get('audio'):continue
-            duration=min(v['duration'] or 0,available) if label=='我' else min(v['duration'] or 0,available,3)
-            minimum=max(2.8,at+.5) if label=='我' else .8
-            if duration<minimum:continue
-            reaction=putlayer(v,'绿幕',start,duration,310,side,100,True,label,size='中',audio_seconds=audio_seconds)
-            reaction['match_reason']='固定程序按角色和四情绪索引匹配；只保留该角色绿幕自带音效'
-            layers.append(reaction);used.add(v['sha']);break
+        options=[v for v in candidates(c,'绿幕',emotion,k['mood']) if v.get('audio') and (v.get('duration') or 0)>=.12]
+        reaction=rotating_pick(c,options,'green:'+emotion,used=used,excluded=excluded)
         if reaction:
-            t['match_notes'].append((label+'／' if label else '')+'情绪「'+emotion+'」→ '+reaction['name']+'；分时使用绿幕原音效')
+            source_seconds=min(reaction.get('duration') or 0,available)
+            pad_mode='freeze' if source_seconds<available-.01 else ''
+            reaction=putlayer(reaction,'绿幕',start,available,310,side,100,True,label,size='中',audio_seconds=audio_seconds,source_seconds=source_seconds,pad_mode=pad_mode)
+            reaction['match_reason']='固定程序按角色、四情绪和持久游标轮换；只保留该角色绿幕自带音效'
+            layers.append(reaction);used.add(reaction['sha'])
+        if reaction:
+            t['match_notes'].append((label+'／' if label else '')+'情绪「'+emotion+'」→ '+reaction['name']+'；画面到片尾'+('，不足部分冻结末帧补齐' if reaction['pad_mode'] else '')+'；分时使用绿幕原音效')
         else:
             t['match_notes'].append('未找到'+(label+'／' if label else '')+'「'+emotion+'」分类中时长合格且带音效的绿幕')
     return layers
 def bounds(t,z,x):
     if not .1<=z['seconds']<=7 or not 0<=z['at']<=t['length']-.1 or not z['at']+z['seconds']<=t['length']+.01 or not 0<=z['start']<86400:fail('图层时间无效或超过片尾')
-    if x['duration'] and z['start']+z['seconds']>x['duration']+.02:fail('素材区间超过原片时长，请缩短片段')
+    source_seconds=float(z.get('source_seconds',z['seconds']))
+    pad_mode=z.get('pad_mode','')
+    if pad_mode not in ('','freeze') or pad_mode=='freeze' and z['role']!='绿幕':fail('补帧方式仅支持绿幕末帧冻结')
+    if not 0<source_seconds<=z['seconds']+.001:fail('源素材有效时长无效')
+    if x['duration'] and z['start']+source_seconds>x['duration']+.02:fail('素材区间超过原片时长，请缩短片段')
     if z['volume'] and not z['audio']:fail('未检测到音轨，请确认素材')
     audio_seconds=float(z.get('audio_seconds',z['seconds']))
     if not 0<audio_seconds<=z['seconds']+.001:fail('绿幕音效时长不能超过画面对应片段')
@@ -189,7 +208,13 @@ def create(c,v):
     old=c.execute('select id from tasks where batch=? order by rowid limit 1',(batch,)).fetchone()
     if old:return read(c,old[0])
     wb=b.meta(c,'wb')
-    options=m.xhs_scripts() if plat=='xhs' else m.scripts(board,plat,wb)
+    supplied=v.get('candidate') if automatic else None
+    if supplied is not None:
+        checked=agent_rules.copy_agent(board,plat,supplied)
+        if not checked['approved']:fail('自动文案未通过本地契约：'+'；'.join(x['message'] for x in checked['issues'] if x['severity']=='block'))
+        options=[m.enrich(checked['copy'])]
+    else:
+        options=m.xhs_scripts() if plat=='xhs' else m.scripts(board,plat,wb)
     if v.get('custom'):
         options=[]
         for line in v['custom'].splitlines():
@@ -218,11 +243,18 @@ def create(c,v):
     random.shuffle(options);options.sort(key=lambda z:used[tuple(z['parts'])])
     batchrows=[]
     for i,copy in enumerate(options[:qty],1):
+        if automatic and supplied is None:
+            copy=dict(copy);copy['generation_mode']='local-auto-generator';copy.setdefault('source','local-auto-generator')
         t=new(c,board,plat,copy,i,batch,qty)
         t['repeated']=used[tuple(copy['parts'])]
         if automatic:
+            ai=v.get('ai') if isinstance(v.get('ai'),dict) else {}
+            bundle=v.get('ai_bundle') if isinstance(v.get('ai_bundle'),dict) else {}
             t['internal_only']=True
-            t['auto']=dict(enabled=True,status='queued',step=1,progress=0,message='路线已选择，准备自动执行 02–10',updated=now(),attempt=1,quality={})
+            t['fade']=False
+            t['auto']=dict(enabled=True,status='queued',step=1,phase='entered',progress=0,message='路线已选择，准备自动执行 02–10',updated=now(),attempt=1,max_attempts=4,quality={},excluded=[],
+                           ai=dict(status=str(ai.get('status') or 'local_fallback')[:24],model=str(ai.get('model') or '')[:100],message=str(ai.get('message') or '')[:240]),
+                           ai_bundle={k:bundle[k] for k in ('storyboard','quality') if k in bundle})
         record(c,t,'自动任务创建' if automatic else '文案生成','三选一自动内部试样，不对外发布' if automatic else '待选素材');batchrows.append(t)
     for t in batchrows:draftfile(t)
     return batchrows[0]
@@ -246,11 +278,55 @@ def result(t):
     p=Path(t['result']['path'])
     if not p.is_relative_to(b.OUT) or not b.safe(p) or not p.is_file() or a.digest(p)!=t['result']['sha']:fail('成品已移动或指纹改变')
     return p
+class AutoHardFault(Exception):
+    def __init__(self,message,node='素材',codes=()):
+        super().__init__(message)
+        self.node=node;self.codes=list(codes)
+
+
 def auto_begin(c,t,step):
     auto=t.get('auto',{})
-    auto.update(status='running',step=step,progress=(step-1)*10,message='正在执行 '+AUTO_NAMES[step],updated=now(),error='')
+    auto.update(status='running',step=step,phase='entered',progress=(step-1)*10,message='正在执行 '+AUTO_NAMES[step],updated=now(),error='')
     t['state']=AUTO_RUNNING[step]
     record(c,t,'自动进入'+AUTO_NAMES[step],auto['message']);draftfile(t)
+
+
+def regenerate_copy(c,t):
+    """Hard copy findings rotate to another local contract-valid draft; no human edit node."""
+    options=m.xhs_scripts() if t['platform']=='xhs' else m.scripts(t['board'],t['platform'],b.meta(c,'wb',{}))
+    current=tuple(t['copy'].get('parts',[]))
+    alternatives=[x for x in options if tuple(x.get('parts',[]))!=current]
+    if not alternatives:raise AutoHardFault('没有其他合格文案可自动替换','文案',['COPY_EXHAUSTED'])
+    registry=b.meta(c,'f18_copy_rotation',{});bucket=t['board']+':'+t['platform']
+    cursor=int(registry.get(bucket,0) or 0);chosen=dict(alternatives[cursor%len(alternatives)])
+    chosen['source']='local-auto-hard-fault-replacement';registry[bucket]=cursor+1;b.setmeta(c,'f18_copy_rotation',registry)
+    m.checkcopy(chosen);t['copy']=chosen;t['timeline']=m.timeline(t)
+
+
+def machine_quality(c,t):
+    review(c,t)
+    baseline=agent_rules.quality_agent(t)
+    issues=list(baseline['issues']);ai_used=False
+    auto=t.get('auto',{})
+    bundle=auto.get('ai_bundle',{})
+    if auto.get('ai',{}).get('status')=='ready' and isinstance(bundle.get('quality'),dict):
+        reviewed=agent_rules.model_quality_agent(t,bundle['quality'])
+        issues.extend(reviewed['issues']);ai_used=True
+    unique=[];seen=set()
+    for issue in issues:
+        key=(issue.get('code'),issue.get('message'),issue.get('severity'))
+        if key not in seen:seen.add(key);unique.append(issue)
+    hard=[x for x in unique if x.get('severity')=='block']
+    flags=[x for x in unique if x.get('severity') in ('warning','manual')]
+    auto['quality']=dict(schema=agent_rules.SCHEMA,version=agent_rules.VERSION,issues=unique,
+                         decision='hard_fault' if hard else 'flag_and_continue' if flags else 'passed',
+                         local_rules=True,ai_review=ai_used,manual_wait=False,publish_action=False)
+    auto['ai_review']='completed' if ai_used else 'local_fallback'
+    if hard:
+        raise AutoHardFault('；'.join(x['message'] for x in hard)[:220],hard[0].get('node','素材'),[x.get('code','') for x in hard])
+    t['qc']=dict(approved=True,automatic=True,reviewer='机器质量门',reason='本地规则与可用AI复核完成；存疑仅标记并继续，手机端保留人工终审',at=now(),checks=['local_rules']+(['ai_review'] if ai_used else []),
+                 mobile_review_required=True,flag_count=len(flags))
+    return auto['quality']
 
 
 def auto_execute(c,t,step):
@@ -262,66 +338,107 @@ def auto_execute(c,t,step):
         if t.get('route')!=expected:fail('任务业务路由不一致，请另建任务')
     elif step==4:
         m.checkcopy(t['copy'])
+        copy_check=agent_rules.copy_agent(t['board'],t['platform'],t['copy'])
+        if not copy_check['approved']:raise AutoHardFault('文案契约未通过','文案',[x['code'] for x in copy_check['issues'] if x['severity']=='block'])
     elif step==5:
         t['timeline']=m.timeline(t)
+        bundle=auto.get('ai_bundle',{})
+        if auto.get('ai',{}).get('status')=='ready' and 'storyboard' in bundle:
+            checked=agent_rules.model_storyboard_agent(t['board'],t['platform'],t['copy'],bundle['storyboard'],t['length'],t['split'])
+            auto['storyboard_review']=checked
+            if not checked['approved']:raise AutoHardFault('AI分镜未通过固定时间线复核','文案',[x['code'] for x in checked['issues'] if x['severity']=='block'])
     elif step==6:
         clear(t);lookup(c,t)
-        if not t['layers']:fail(t.get('reason') or '缺少本板块底图')
+        if not t['layers']:raise AutoHardFault(t.get('reason') or '缺少本板块底图')
         roles={x['role'] for x in t['layers']}
-        if t['platform']=='dy' and '绿幕' not in roles:fail('缺少「'+t['copy']['action']+'」分类的可用带音效绿幕，请先整理该情绪素材')
-        if t['platform']=='dy' and t['copy'].get('dialogue')=='双人补刀' and sum(x['role']=='绿幕' for x in t['layers'])!=2:fail('双角色稿缺少“我”或“姐妹”的对应情绪绿幕，且不能重复使用同一文件')
-        t['state']='待质检'
+        if t['platform']=='dy' and '绿幕' not in roles:raise AutoHardFault('缺少「'+t['copy']['action']+'」分类的可用带音效绿幕')
+        if t['platform']=='dy' and t['copy'].get('dialogue')=='双人补刀' and sum(x['role']=='绿幕' for x in t['layers'])!=2:raise AutoHardFault('双角色稿缺少“我”或“姐妹”的对应情绪绿幕，且不能重复使用同一文件')
+        t['state']='机器质检中'
     elif step==7:
-        review(c,t)
-        report=agent_rules.quality_agent(t)
-        auto['quality']=report
-        if not report['approved']:
-            fail('；'.join(x['message'] for x in report['issues'] if x['severity']=='block'))
-        t['qc']=dict(approved=False,automatic=True,reviewer='固定程序',reason='结构、时长、板块和音轨规则通过；未冒充人工实看或授权核验',at=now(),checks=[])
+        machine_quality(c,t)
     elif step==8:
-        finish(c,t,offline=True);result(t)
-        t['accept']='固定程序已核对输出文件、指纹、尺寸与时长；仍需人工实看实听'
+        if not t.get('result'):finish(c,t,offline=True)
+        result(t)
+        frame_report=m.verify_render(t,Path(t['result']['path']))
+        t['result']['meta']['frame_check']=frame_report
+        if frame_report['hard_faults']:
+            raise AutoHardFault('；'.join(frame_report['hard_faults'])[:220],'渲染',frame_report.get('codes',[]))
+        t['accept']='机器已核对文件、尺寸、逐帧解码、首末帧和绿幕覆盖；存疑标记已续传手机端后段'
         t['state']='待交接'
     elif step==9:
         result(t);review(c,t)
         t['mode']='dry';t['device']=0;t['dry']=now()
     elif step==10:
         result(t)
-        t['auto_receipt']=dict(state='simulated',mode='dry_run',run_at=now(),device_id=0,run_id='local-auto-'+t['id'],note='本机自动链已完成，未交接手机、未对外发布')
-        t['state']='内部已完成';auto.update(status='awaiting_review',progress=100,message='02–10 自动完成：内部试样与本机回传已就绪，等待人工实看；未发布')
+        t['auto_receipt']=dict(state='simulated',mode='dry_run',run_at=now(),device_id=0,run_id='local-auto-'+t['id'],note='前段已自动完成；仅内部文件，手机端后段终审、暂停、草稿和发布确认未自动执行')
+        t['postproduction']=dict(owner='mobile_manual',auto_publish=False,final_review=True,draft=True,publish_confirmation=True)
+        t['state']='内部已完成';auto.update(status='completed',phase='completed',progress=100,message='02–10 一次自动完成；机器质量门已流转，未等待前段人工；未发布')
     if step<10:
-        auto.update(progress=step*10,message=AUTO_NAMES[step]+'已完成，继续下一站')
+        auto.update(phase='completed',progress=step*10,message=AUTO_NAMES[step]+'已完成，继续下一站')
     auto['updated']=now()
     record(c,t,'自动完成'+AUTO_NAMES[step],auto['message']);draftfile(t)
 
 
 def auto_fail(key,step,ex):
     message=str(getattr(ex,'detail',ex))[:240]
-    try:
-        with mutex,b.lock,b.db() as c:
-            c.execute('begin immediate');t=read(c,key);auto=t.get('auto',{})
-            if t['state'] in ('已暂停','已作废','转人工'):return
-            auto.update(status='blocked',step=step,error=message,message='自动链在 '+AUTO_NAMES.get(step,str(step))+' 停止：'+message,updated=now())
-            t['reason']=message
-            t['state']='渲染异常' if step==8 else '缺辅助素材' if step==6 and re.search('绿幕|辅助',message) else '缺底图' if step==6 else '待质检' if step==7 else '自动受阻'
-            record(c,t,'自动链受阻',message);draftfile(t)
-    except Exception:
-        pass
+    with mutex,b.lock,b.db() as c:
+        c.execute('begin immediate');t=read(c,key);auto=t.get('auto',{})
+        if t['state'] in ('已暂停','已作废','转人工'):return
+        auto.update(status='failed',phase='failed',step=step,error=message,message='已达自动重试上限，进入失败队列：'+message,updated=now())
+        auto['failure']=dict(step=step,node=AUTO_NAMES.get(step,str(step)),message=message,attempts=auto.get('attempt',1),at=now())
+        t['reason']=message;t['state']='失败队列'
+        record(c,t,'进入失败队列',message);draftfile(t)
+
+
+def auto_retry_or_fail(key,step,ex):
+    """Persist the retry decision before starting the next attempt."""
+    message=str(getattr(ex,'detail',ex))[:240]
+    with mutex,b.lock,b.db() as c:
+        c.execute('begin immediate');t=read(c,key);auto=t.get('auto',{})
+        if t['state'] in ('已暂停','已作废','转人工'):return None
+        attempt=int(auto.get('attempt',1));maximum=int(auto.get('max_attempts',4) or 4)
+        if attempt>=maximum:return True
+        auto['attempt']=attempt+1;auto.setdefault('retry_history',[]).append(dict(attempt=attempt,step=step,message=message,at=now()))
+        auto.update(status='retrying',phase='entered',step=1,error=message,message='第 '+str(attempt)+' 次受阻，自动执行第 '+str(attempt+1)+' 次重试',updated=now())
+        if (isinstance(ex,AutoHardFault) and ex.node=='文案') or step in (4,5):
+            regenerate_copy(c,t)
+        if step in (6,7,8):
+            excluded=set(auto.get('excluded',[]));excluded.update(x.get('sha') for x in t.get('layers',[]) if x.get('sha'));auto['excluded']=sorted(excluded)
+        t['layers']=[];t['tags']=[];t.pop('auto_receipt',None);t['state']='自动重试中'
+        record(c,t,'自动重试',auto['message']);draftfile(t)
+        return False
 
 
 def run_auto(key):
-    step=1
-    try:
-        for step in range(2,11):
-            with mutex,b.lock,b.db() as c:
-                c.execute('begin immediate');t=read(c,key)
+    step=1;failure=None
+    while True:
+        try:
+            with b.db() as c:
+                t=read(c,key);auto=t.get('auto',{})
                 if t['state'] in ('已暂停','已作废','转人工'):return
-                auto_begin(c,t,step)
-            with mutex,b.lock,b.db() as c:
-                c.execute('begin immediate');t=read(c,key)
-                if t['state'] in ('已暂停','已作废','转人工'):return
-                auto_execute(c,t,step)
-    except Exception as ex:auto_fail(key,step,ex)
+                start=int(auto.get('step',1) or 1)
+                if auto.get('phase')=='completed' and 2<=start<10:start+=1
+                start=max(2,min(10,start))
+            for step in range(start,11):
+                with mutex,b.lock,b.db() as c:
+                    c.execute('begin immediate');t=read(c,key)
+                    if t['state'] in ('已暂停','已作废','转人工'):return
+                    auto_begin(c,t,step)
+                with mutex,b.lock,b.db() as c:
+                    c.execute('begin immediate');t=read(c,key)
+                    if t['state'] in ('已暂停','已作废','转人工'):return
+                    auto_execute(c,t,step)
+            return
+        except Exception as ex:
+            failure=ex
+            try:
+                decision=auto_retry_or_fail(key,step,ex)
+                if decision is None:return
+                if decision:break
+            except Exception as retry_error:
+                failure=retry_error;break
+            time.sleep(.15)
+    auto_fail(key,step,failure)
 
 
 def ensure_auto(key):
@@ -332,17 +449,27 @@ def ensure_auto(key):
         auto_threads[key]=worker;worker.start()
 
 
+def resume_autos():
+    """Rebuild in-memory workers from durable entered/completed checkpoints."""
+    with b.db() as c:
+        rows=c.execute("select id from tasks where json_extract(info,'$.auto.enabled')=1 and json_extract(info,'$.auto.status') in ('queued','running','retrying')").fetchall()
+        for row, in rows:
+            t=read(c,row);t['auto']['status']='queued';t['auto']['message']='服务已恢复，从持久检查点续跑';t['auto']['updated']=now();record(c,t,'断点续跑',t['auto']['message']);draftfile(t)
+    for row, in rows:ensure_auto(row)
+    return len(rows)
+
+
 def update(c,t,v):
     op=v['op'];reason=str(v.get('reason','')).strip()[:220]
     if t.get('package'):fail('已交接的版本只读，若需修改请另建任务')
     if t['state']=='已作废':fail('作废任务仅供查阅')
     if t['state']=='已暂停' and op not in ('resume','cancel'):fail('任务已暂停')
-    if t.get('auto',{}).get('status') in ('queued','running') and op not in ('pause','cancel','manual'):fail('自动链正在运行，可暂停、转人工或作废，不要并发改稿')
+    if t.get('auto',{}).get('status') in ('queued','running','retrying') and op not in ('pause','cancel','manual'):fail('自动链正在运行，可暂停、转人工或作废，不要并发改稿')
     if op=='auto_retry':
-        if t.get('auto',{}).get('status') not in ('blocked','awaiting_review'):fail('当前自动任务不需要重试')
+        if t.get('auto',{}).get('status') not in ('failed','blocked','awaiting_review','completed'):fail('当前自动任务不需要重试')
         clear(t);t['layers']=[];t['tags']=[];t.pop('auto_receipt',None);t['state']='待匹配'
-        t['auto'].update(status='queued',step=1,progress=0,message='已收到重试请求，将重新核对整条内部生产链',error='',updated=now())
-        t['auto']['attempt']=t['auto'].get('attempt',1)+1;t['reason']=''
+        t['auto'].update(status='queued',step=1,phase='entered',progress=0,message='已收到重试请求，将重新核对整条内部生产链',error='',updated=now())
+        t['auto']['attempt']=1;t['auto']['max_attempts']=4;t['auto'].pop('failure',None);t['reason']=''
     elif op in ('copy','time'):
         clear(t)
         if op=='copy':
@@ -427,7 +554,7 @@ def desk():
         main=a.HOME/'data/app.db'
         if main.exists():
             with closing(sqlite3.connect(main.as_uri()+'?mode=ro',uri=True)) as src:devs=[x[0] for x in src.execute('select id from devices where enabled=1 order by id')]
-        return dict(version='20261218-U3.3-F16',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
+        return dict(version='20261218-U3.5-F18',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs)
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]

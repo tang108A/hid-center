@@ -1,6 +1,7 @@
 """Three deterministic passes: script, shot plan and checks. Never sends media."""
 from pathlib import Path
 import re,random,uuid,hashlib,os,shutil,json,subprocess
+from PIL import Image,ImageStat
 import line_assets as b
 import story_api as a
 from story_api import fail,pack,now,ff,probe,safe_text,digest
@@ -203,6 +204,43 @@ def green_subject_crop(path):
         return result
     except Exception:
         return None
+
+
+def green_padding(z):
+    """Keep a real tail frame through the container's final timestamp, even without short-source padding."""
+    source=float(z.get('source_seconds',z['seconds']))
+    return max(0,float(z['seconds'])-source)+.12
+
+
+def green_source_report(t):
+    """Sample the actual clipped source; yellow/blank backgrounds are not valid green-screen assets."""
+    reports=[];side=64
+    for layer in t.get('layers',[]):
+        if layer.get('role')!='绿幕':continue
+        start=float(layer.get('start',0));seconds=float(layer.get('source_seconds',layer.get('seconds',0)))
+        times=sorted(set(round(start+v,3) for v in (0,max(0,seconds*.5),max(0,seconds-.06))))
+        green_ratios=[];subject_ratios=[];decoded=0
+        for at in times:
+            run=subprocess.run([str(a.FF),'-nostdin','-hide_banner','-loglevel','error','-ss',f'{at:.3f}',
+                                '-i',str(layer['path']),'-frames:v','1','-vf',f'scale={side}:{side}',
+                                '-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True,timeout=15,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+            size=side*side*3
+            if run.returncode or len(run.stdout)<size:continue
+            decoded+=1;green=0;subject=0;frame=run.stdout[:size]
+            for p in range(0,size,3):
+                r,g,bl=frame[p:p+3]
+                is_green=g>50 and g>r*1.22 and g>bl*1.22 and g-max(r,bl)>20
+                if is_green:green+=1
+                elif max(r,g,bl)>45:subject+=1
+            green_ratios.append(green/(side*side));subject_ratios.append(subject/(side*side))
+        reports.append(dict(label=layer.get('label',''),sha=layer.get('sha',''),decoded=decoded,expected=len(times),
+                            green_ratios=[round(x,4) for x in green_ratios],subject_ratios=[round(x,4) for x in subject_ratios],
+                            min_green_ratio=round(min(green_ratios),4) if green_ratios else 0,
+                            min_subject_ratio=round(min(subject_ratios),4) if subject_ratios else 0))
+    return reports
+
+
 def render(t,seq):
     # Each input is read once. No stream_loop, no frozen reaction at the end.
     folder=b.OUT/'临时'/seq
@@ -217,6 +255,8 @@ def render(t,seq):
             elif not i and suffix=='.gif':args+=['-ignore_loop',0,'-stream_loop','-1']
             args+=['-ss',z['start'],'-t',z['seconds'],'-protocol_whitelist','file,pipe','-i',z['path']]
             at=z['at'];until=end(t,z);role=z['role']
+            source_seconds=float(z.get('source_seconds',z['seconds']))
+            padding=green_padding(z) if role=='绿幕' else 0
             if not i:
                 fx+=['[0:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,scale=540:960:force_original_aspect_ratio=increase,crop=540:960,eq=saturation=0.96:brightness=-0.025,setsar=1[main]']
             else:
@@ -228,7 +268,8 @@ def render(t,seq):
                 bounds=green_subject_crop(Path(z['path'])) if role=='绿幕' else None;crops.append(bounds)
                 cut=f'crop=iw*{bounds[2]}:ih*{bounds[3]}:iw*{bounds[0]}:ih*{bounds[1]},' if bounds else ''
                 if role=='绿幕':
-                    fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}fps=25,scale={scale}:{max_height}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},eq=saturation=0.94:brightness=-0.02,setpts=PTS+{at}/TB,split=2[fg{i}][sh{i}]',
+                    extend=f'tpad=stop_mode=clone:stop_duration={padding:.3f},' if padding else ''
+                    fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}{extend}fps=25,scale={scale}:{max_height}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},eq=saturation=0.94:brightness=-0.02,setpts=PTS+{at}/TB,split=2[fg{i}][sh{i}]',
                          f'[sh{i}]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.22[shadow{i}]',
                          f"[{v}][shadow{i}]overlay=({x})+4:({y})+6:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[tmp{i}]",
                          f"[tmp{i}][fg{i}]overlay={x}:{y}:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[m{i}]"]
@@ -265,6 +306,72 @@ def render(t,seq):
         meta.update(tracks=len(voices),mean_db=studio_v9.level(output),green_crops=crops)
         return output,meta
     except Exception:tidy(seq);raise
+def verify_render(t,path):
+    """Full-stream machine gate; warnings flow onward, hard faults trigger re-render."""
+    hard=[];warnings=[];codes=[]
+    if t.get('platform')=='xhs':
+        try:
+            with Image.open(path) as image:
+                image.load();width,height=image.size
+                spread=sum(ImageStat.Stat(image.convert('RGB').resize((48,84))).stddev)/3
+            if width!=1080 or height<=0:hard.append('小红书成图画布尺寸异常');codes.append('PHOTO_SIZE')
+            if spread<3:hard.append('小红书成图为空白或纯色');codes.append('PHOTO_BLANK')
+        except Exception:
+            hard.append('小红书成图无法完整解码');codes.append('PHOTO_DECODE')
+        return {'decoded_frames':1,'expected_frames':1,'green_coverage':[],'hard_faults':hard,'warnings':warnings,
+                'codes':sorted(set(codes)),'full_decode':not hard}
+    length=float(t['length']);expected=max(1,round(length*25))
+    run=subprocess.run([str(a.FF),'-nostdin','-hide_banner','-loglevel','error','-i',str(path),
+                        '-vf','fps=25,scale=48:84','-f','rawvideo','-pix_fmt','rgb24','-'],
+                       capture_output=True,timeout=45,creationflags=subprocess.CREATE_NO_WINDOW)
+    size=48*84*3;data=run.stdout;count=len(data)//size
+    if run.returncode or len(data)%size:
+        hard.append('成片逐帧解码失败');codes.append('FRAME_DECODE')
+    if count<expected-2:
+        hard.append('成片有效帧数不足，可能提前结束');codes.append('FRAME_COUNT')
+    luminance=[];changes=[];previous=None
+    for offset in range(0,count*size,size):
+        frame=data[offset:offset+size]
+        values=frame[::97]
+        luminance.append(sum(values)/max(1,len(values)))
+        if previous is not None:
+            changes.append(sum(abs(x-y) for x,y in zip(values,previous))/max(1,len(values)))
+        previous=values
+    if luminance and (luminance[0]<4 or luminance[-1]<4):
+        hard.append('首帧或末帧为黑屏');codes.append('BLACK_ENDPOINT')
+    if luminance and sum(x<4 for x in luminance)/len(luminance)>.08:
+        hard.append('全片黑帧比例超过机器质量门上限');codes.append('BLACK_FRAMES')
+    if changes and sum(x<.25 for x in changes)/len(changes)>.98:
+        warnings.append('全片动态帧占比偏低，已标记供手机端终审')
+    coverage=[]
+    for layer in t.get('layers',[]):
+        if layer.get('role')!='绿幕':continue
+        at=float(layer.get('at',0));seconds=float(layer.get('seconds',0));source=float(layer.get('source_seconds',seconds))
+        item={'label':layer.get('label',''),'from':at,'to':round(at+seconds,3),'source_seconds':source,
+              'pad_mode':layer.get('pad_mode',''),'tail_freeze_seconds':round(green_padding(layer),3),
+              'covers_last_frame':at+seconds>=length-.041}
+        if not item['covers_last_frame']:
+            hard.append(item['label']+'绿幕未覆盖到最后一帧');codes.append('GREEN_END_COVERAGE')
+        if layer.get('label')=='我' and at>.041:
+            hard.append('“我”绿幕没有从第一帧开始');codes.append('GREEN_FIRST_FRAME')
+        coverage.append(item)
+    source_report=green_source_report(t)
+    for item in source_report:
+        label=item['label'] or '未命名角色'
+        if item['decoded']!=item['expected']:
+            hard.append(label+'绿幕源帧无法完整解码');codes.append('GREEN_SOURCE_DECODE')
+            continue
+        if item['min_green_ratio']<.08:
+            hard.append(label+'素材不是合格绿幕，底色或非绿背景占比异常');codes.append('GREEN_BACKGROUND')
+        if item['min_subject_ratio']<.005:
+            hard.append(label+'绿幕采样帧缺少可见主体');codes.append('GREEN_SUBJECT_MISSING')
+    return {'decoded_frames':count,'expected_frames':expected,'first_luma':round(luminance[0],2) if luminance else None,
+            'last_luma':round(luminance[-1],2) if luminance else None,'black_frames':sum(x<4 for x in luminance),
+            'dynamic_frame_ratio':round(sum(x>=.25 for x in changes)/len(changes),4) if changes else 0,
+            'green_coverage':coverage,'green_source':source_report,'hard_faults':hard,'warnings':warnings,'codes':sorted(set(codes)),
+            'full_decode':not run.returncode and count>=expected-2}
+
+
 def photo(t,seq):
     folder=b.OUT/'临时'/seq
     if not b.safe(folder):fail('临时目录异常')
