@@ -30,17 +30,16 @@ let controller = null, timeout = null, cancelled = false, timedOut = false;
 
 async function api(path, value) {
   let response;
+  const wrappedError=(message,code,status=0)=>{const error=Error(message);error.code=code;error.endpoint=new URL(AI_BASE+path).pathname;error.httpStatus=status;return error};
   try {
     response = await fetch(AI_BASE + path, {credentials: 'include', cache: 'no-store',
       ...(value ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(value)} : {})});
   } catch (error) {
-    const wrapped = Error('AI 调度接口连接失败：' + path + '；' + (error.message || String(error)));
-    wrapped.code = 'local_api_unavailable';throw wrapped;
+    throw wrappedError('AI 调度接口连接失败：' + path + '；' + (error.message || String(error)), 'local_api_unavailable');
   }
-  let data;try { data = await response.json(); } catch { throw Error('AI 调度接口返回无效：' + path + ' · HTTP ' + response.status); }
+  let data;try { data = await response.json(); } catch { throw wrappedError('AI 调度接口返回无效：' + path + ' · HTTP ' + response.status, 'local_api_error', response.status); }
   if (!response.ok) {
-    const wrapped = Error('AI 调度接口失败：' + path + ' · HTTP ' + response.status + '；' + (data.detail || '请求未完成'));
-    wrapped.code = response.status === 409 ? 'duplicate_or_conflict' : 'local_api_error';throw wrapped;
+    throw wrappedError('AI 调度接口失败：' + path + ' · HTTP ' + response.status + '；' + (data.detail || '请求未完成'), response.status === 409 ? 'duplicate_or_conflict' : 'local_api_error', response.status);
   }
   return data;
 }

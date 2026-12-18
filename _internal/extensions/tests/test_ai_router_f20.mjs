@@ -18,7 +18,7 @@ const defaults = {
   audio_tag: {model: 'bad-model', fallback_model: 'good-model', timeout_ms: 5000, max_retries: 0, temperature: .1, prompt_version: 'audio_tag.f20.v1'}
 };
 
-function harness(retries = 0) {
+function harness(retries = 0, failConfig = false) {
   const calls = [], runs = new Map(), configs = structuredClone(defaults);
   configs.audio_tag.max_retries = retries;
   const response = (value, status = 200) => ({ok: status < 400, status, json: async () => value});
@@ -26,6 +26,7 @@ function harness(retries = 0) {
     path = String(path).replace('http://127.0.0.1:8788/factory-v6/line/ai/', '');
     const body = options.body ? JSON.parse(options.body) : null;
     if (path === 'config' && !body) return response({routes: configs});
+    if (path === 'config' && body && failConfig) return response({detail: 'bad config'}, 409);
     if (path === 'run/begin') {
       const old = runs.get(body.idempotency_key);
       if (old?.status === 'succeeded') {
@@ -56,7 +57,7 @@ function harness(retries = 0) {
   };
   const context = {window: {HID_CLOUD_PUBLIC_CONFIG: {endpoint: 'local', publishableKey: 'public'},
     WorkBuddyCloud: {createWorkBuddyCloud: () => cloud}}, location: {protocol: 'http:', hostname: '127.0.0.1'},
-    fetch, crypto: webcrypto, TextEncoder, performance, AbortController, setTimeout, clearTimeout, console};
+    fetch, crypto: webcrypto, TextEncoder, performance, AbortController, setTimeout, clearTimeout, console, URL};
   vm.runInNewContext(source, context);
   return {api: context.window.HIDAgentModel, calls, runs, configs};
 }
@@ -79,6 +80,16 @@ test('changing model config creates a fresh idempotency fingerprint', async () =
   await h.api.tagAudio(item);
   assert.deepEqual(h.calls, ['good-model', 'other-model']);
   assert.equal(h.runs.size, 2, 'new model configuration must not reuse the old model result');
+});
+
+test('local AI API errors expose exact endpoint and HTTP status to the F21 popup', async () => {
+  const h = harness(0, true);
+  await assert.rejects(h.api.saveRoutes(h.configs), error => {
+    assert.equal(error.endpoint, '/factory-v6/line/ai/config');
+    assert.equal(error.httpStatus, 409);
+    assert.equal(error.code, 'duplicate_or_conflict');
+    return true;
+  });
 });
 
 test('retry policy runs once before fallback and identical input is cached', async () => {
