@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter,HTTPException
 from fastapi.responses import FileResponse
 from contextlib import closing
-import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades,line_agents as agent_rules,line_audio as audio
+import line_assets as b,line_maker as m,story_api as a,studio_v9 as studio,line_review as grades,line_agents as agent_rules,line_audio as audio,line_ai as ai_ledger
 from story_api import fail,pack,now
 router=APIRouter(prefix='/factory-v6/line')
 mutex=threading.RLock()
@@ -256,8 +256,13 @@ def create(c,v):
             t['internal_only']=True
             t['fade']=False
             t['auto']=dict(enabled=True,status='queued',step=1,phase='entered',progress=0,message='路线已选择，准备自动执行 02–10',updated=now(),attempt=1,max_attempts=4,quality={},excluded=[],
-                           ai=dict(status=str(ai.get('status') or 'local_fallback')[:24],model=str(ai.get('model') or '')[:100],message=str(ai.get('message') or '')[:240]),
+                           ai=dict(status=str(ai.get('status') or 'local_fallback')[:24],model=str(ai.get('model') or '')[:100],message=str(ai.get('message') or '')[:240],
+                                   models={k:str(ai.get('models',{}).get(k,''))[:100] for k in ('copy','storyboard','quality')},
+                                   degraded={k:str(ai.get('degraded',{}).get(k,''))[:240] for k in ('storyboard','quality')},
+                                   runs={k:str(ai.get('runs',{}).get(k,''))[:80] for k in ('copy','storyboard','quality')},
+                                   cached={k:bool(ai.get('cached',{}).get(k)) for k in ('copy','storyboard','quality')}),
                            ai_bundle={k:bundle[k] for k in ('storyboard','quality') if k in bundle})
+            ai_ledger.rebind(c,ai.get('runs',{}),t['id'])
         record(c,t,'自动任务创建' if automatic else '文案生成','三选一自动内部试样，不对外发布' if automatic else '待选素材');batchrows.append(t)
     for t in batchrows:draftfile(t)
     return batchrows[0]
@@ -562,7 +567,7 @@ def desk():
                 if saved:
                     try:gate=json.loads(saved[0])
                     except (ValueError,TypeError):gate={'active_platform':'paused','strict_mutex':True,'error':'总闸配置无法读取'}
-        return dict(version='20261218-U3.6-F19',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs,platform_gate=gate,audio=audio.summary(c))
+        return dict(version='20261219-U3.7-F20',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs,platform_gate=gate,audio=audio.summary(c))
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]
@@ -580,6 +585,8 @@ def search(role:str='',scope:str='',q:str='',page:int=0):
 def detail(key:str):
     with b.db() as c:
         t=read(c,key)
+        if t.get('auto',{}).get('ai',{}).get('runs'):
+            ai_ledger.rebind(c,t['auto']['ai']['runs'],key)
         t['log']=[dict(x) for x in c.execute('select ts,action,info from events where id=? order by rowid desc limit 30',(key,))]
         if t.get('package'):
             from line_bridge import receipts

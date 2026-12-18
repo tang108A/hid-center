@@ -2,7 +2,7 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261218-U3.6-F19"
+VERSION = "20261219-U3.7-F20"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")

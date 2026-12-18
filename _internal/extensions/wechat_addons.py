@@ -729,6 +729,7 @@ import factory_link
 import studio_v9
 import line_api
 import line_agent_api
+import line_ai
 import materials_api
 import production_api
 import content_pack_api
@@ -765,6 +766,7 @@ app.include_router(factory_link.router)
 app.include_router(studio_v9.router)
 app.include_router(line_api.router)
 app.include_router(line_agent_api.router)
+app.include_router(line_ai.router)
 app.get("/factory-cleanup")(cleanup_api.inventory)
 app.post("/factory-cleanup")(cleanup_api.change)
 app.mount("/media-ext",materials_api.app)
@@ -790,7 +792,7 @@ def unified_status(request:Request):
         campaigns=[dict(x) for x in db.execute("""select c.id,count(*) pending from campaigns c join chat_groups g on g.campaign_id=c.id where c.status='active' and g.status in ('pending','running') group by c.id""")]
         queued,late=db.execute("""select count(*),coalesce(sum(julianday('now')-julianday(created_at)>2.0/1440),0) from commands where status in ('queued','delivered')""").fetchone()
         drafts={k:dict(db.execute("""select count(*) total,coalesce(sum(status='album_saved'),0) saved,coalesce(sum(status in ('failed','media_failed')),0) failed from content_drafts where platform=?""",(k,)).fetchone()) for k in ("douyin","xhs")}
-    return dict(version="20261218-U3.6-F19",inbox=counts,closed=closed,saved=saved,manual=mode,
+    return dict(version="20261219-U3.7-F20",inbox=counts,closed=closed,saved=saved,manual=mode,
                 campaigns=campaigns,queued=queued,late=late,drafts=drafts,
                 skipped=skipped,reviewed=reviewed,open_reviews=open_reviews,no_friend=suspect,session=list(MAIN_CLIENT.sessions))
 
@@ -802,7 +804,7 @@ async def http_error(_: Request, exc: HTTPException):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version":"20261218-U3.6-F19","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19"],"story_version":story_api.VER,"story_rules":"W2"}
+    return {"ok": True, "version":"20261219-U3.7-F20","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20"],"story_version":story_api.VER,"story_rules":"W2"}
 
 
 @app.get("/api/admin/campaign-schedule")
@@ -940,7 +942,7 @@ def startup() -> None:
     publish_api.start_worker()
     content_auto_api.start_worker()
     resumed=line_api.resume_autos()
-    log.info("F19 automatic content checkpoints resumed: %s",resumed)
+    log.info("F20 AI router and automatic content checkpoints resumed: %s",resumed)
     threading.Thread(target=worker, name="wechat-addons-worker", daemon=True).start()
     log.info("wechat addons started on port %s", PORT)
 

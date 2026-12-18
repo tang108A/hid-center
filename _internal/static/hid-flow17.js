@@ -77,10 +77,10 @@ function autoStrip(){
 }
 const nodeTools={
  1:[['新建','new'],['队列','queue'],['说明','help']],
- 4:[['文案 AI','advice:copy'],['旧稿','stories']],
+ 4:[['文案 AI','advice:copy'],['AI 设置','ai:config'],['旧稿','stories']],
  5:[['分镜 AI','advice:storyboard']],
  6:[['素材仓','inventory'],['管理','warehouse'],['音效库','audio']],
- 7:[['内容复核','wb'],['质量分级','quality'],['刷新','refresh']],
+ 7:[['内容复核','wb'],['AI 台账','ai:runs'],['质量分级','quality'],['刷新','refresh']],
  9:[['执行与草稿','nodefull:9'],['原发布台','old']],
  10:[['历史回传','records']]
 };
@@ -105,7 +105,7 @@ function draw(){
  const missing=['缺底图','缺辅助素材','渲染异常','自动受阻'].includes(status);
  board.className=railOpen?'expanded':'';
  board.innerHTML=
- '<header class="wbar"><div class="wbrand"><b>霖哥内容工厂</b><span>F19 · 01–10 单主链</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>'+esc(hint)+'</small></div></header>'+
+ '<header class="wbar"><div class="wbrand"><b>霖哥内容工厂</b><span>F20 · AI 调度 · 01–10 单主链</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>'+esc(hint)+'</small></div></header>'+
  '<div class="wstage"><div class="wviewport"><div class="wflow" aria-label="01 至 10 单一内容主链">'+
  '<div class="wphases" aria-hidden="true"><span>任务设置</span><span>内容制作</span><span>质检与渲染</span><span>手机后段</span></div>'+
  '<div class="wmain">'+steps.map(node).join('')+'</div>'+
@@ -210,7 +210,7 @@ function fit(){
 }
 function nodeSummary(n){
  const name=steps[n-1]?.[0]||'节点',a=t?.auto,frame=t?.result?.meta?.frame_check,audioCheck=frame?.audio_check;
- const ai=n===4?(a?.ai?.status==='ready'?'已调用 · '+(a.ai.model||'真实模型'):'本地兜底 · '+(a?.ai?.message||'未调用')):n===5?(a?.storyboard_review?(a.storyboard_review.external_model?'已调用并复核':'本地规则'):a?.ai?.status==='ready'?'已调用':'本地兜底'):n===7?(a?.quality?.ai_review?'本地规则 + AI 结构化复核':'本地机器规则'):'不适用';
+ const ai=n===4?(a?.ai?.status==='ready'?'已调用 · '+(a.ai.models?.copy||a.ai.model||'真实模型')+(a.ai.cached?.copy?' · 幂等复用':''):'本地兜底 · '+(a?.ai?.message||'未调用')):n===5?(a?.ai?.degraded?.storyboard?'本地兜底 · '+a.ai.degraded.storyboard:a?.storyboard_review?(a.storyboard_review.external_model?'已调用并复核 · '+(a.ai.models?.storyboard||''):'本地规则'):a?.ai?.status==='ready'?'已调用':'本地兜底'):n===7?(a?.quality?.ai_review?'本地规则 + AI 结构化复核 · '+(a?.ai?.models?.quality||''):'本地机器规则'+(a?.ai?.degraded?.quality?' · AI 已降级':'')):'不适用';
  let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'人工终审、暂停、草稿与发布确认在手机后段；总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.auto_receipt?.note||t?.receipts?.[0]?.note||'没有平台发布成功回执'})[n]||'';
  const failure=t?.auto?.error||t?.reason||'';
  const body='<section class="wnode-summary"><dl><dt>任务名</dt><dd>'+esc(t?.copy?.title||'尚未创建')+'</dd><dt>状态</dt><dd>'+esc(t?.state||'待创建')+'</dd><dt>有没有调 AI</dt><dd>'+esc(ai)+'</dd><dt>结果摘要</dt><dd>'+esc(summary)+'</dd></dl>'+(failure?'<p class="wfailure">失败原因：'+esc(failure)+'</p>':'')+'</section>';
@@ -236,8 +236,7 @@ async function audioItem(sha){
 async function audioAI(sha){
  const x=await api('audio'),item=x.items.find(v=>v.sha===sha);if(!item)throw Error('音效已变化');
  const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');if(status.state!=='ready')throw Error(status.message||'真实模型未就绪');
- window.HIDAgentModel.selectModel(status.selected);
- const result=await withTimeout(window.HIDAgentModel.tagAudio(item),45000,'音效AI结构化复核');
+ const result=await withTimeout(window.HIDAgentModel.tagAudio(item),95000,'音效AI结构化复核');
  await api('audio/tag',{sha,report:result.value,model:result.model});return audioItem(sha)
 }
 function branch(k){
@@ -257,7 +256,7 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('十步流水线',title('F19 · 只有 01–10 单主链')+note('功能键已经收进所属节点：01 新建/队列；04 文案与AI；05 分镜与AI；06 素材和独立音效；07 机器质量门/内容复核；08 渲染错误；09 手机后段与原发布台；10 回传。点节点先看窄抽屉，完整日志再进二级页。')+title('04–07　自动内容生产')+note('三路线仍严格分开。抖音使用双角色四情绪绿幕；有合格独立音效时按角色情绪轮换并替换对应原声，无合格音效则保留原分时音效。小红书只走独立图文且永远无音轨。')+title('08　本地机器验片')+note('逐帧和音轨完整解码，检查首末帧、绿幕覆盖、有效音量、静音、削波及前景音效冲突。接口报错会标红并写出具体接口，失败不会显示为100%完成。')+title('09–10　人工后段边界')+note('人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('十步流水线',title('F20 · AI 调度 · 01–10 单主链')+note('功能键已经收进所属节点：01 新建/队列；04 文案与AI；05 分镜与AI；06 素材和独立音效；07 机器质量门/内容复核；08 渲染错误；09 手机后段与原发布台；10 回传。点节点先看窄抽屉，完整日志再进二级页。')+title('04–07　自动内容生产')+note('三路线仍严格分开。抖音使用双角色四情绪绿幕；有合格独立音效时按角色情绪轮换并替换对应原声，无合格音效则保留原分时音效。小红书只走独立图文且永远无音轨。')+title('08　本地机器验片')+note('逐帧和音轨完整解码，检查首末帧、绿幕覆盖、有效音量、静音、削波及前景音效冲突。接口报错会标红并写出具体接口，失败不会显示为100%完成。')+title('09–10　人工后段边界')+note('人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
 }
 const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
 function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
@@ -287,13 +286,16 @@ function adviceCards(){
 function modelPanel(){
  const s=modelStatus||{state:'loading',message:'正在检查真实模型登录状态…'};
  if(s.state==='generating')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>生成中</em></header>'+note(s.message||'正在依次生成文案、分镜和质检建议，固定程序将逐层复核。')+btn('取消本次生成','model:cancel')+'</section>';
- if(s.state==='ready')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>已登录 · '+esc(s.user)+'</em></header>'+sel('选择可用模型','model',s.selected,s.models.map(x=>[x.id,x.name?x.name+'（'+x.id+'）':x.id]))+note(s.message||'点击后才会调用模型；一次生成包含文案、分镜、质检三次请求。')+btn('生成真实模型建议','model:generate','accent')+'</section>';
+ if(s.state==='ready'){
+  const r=s.routes||{},label=k=>esc(r[k]?.model||'未配置')+(r[k]?.fallback_model?' → '+esc(r[k].fallback_model):'');
+  return '<section class="wmodel"><header><b>F20 AI 调度</b><em>已登录 · '+esc(s.user)+'</em></header>'+note('04 '+label('copy')+'\n05 '+label('storyboard')+'\n07 '+label('quality'))+note(s.message||'按节点使用持久化主备模型；成功结果支持幂等复用，失败原因进入 AI 台账。')+btn('AI 调度设置','ai:config')+btn('生成真实模型建议','model:generate','accent')+'</section>'
+ }
  if(s.state==='login_required')return '<section class="wmodel"><header><b>真实模型 Agent</b><em>需要登录</em></header>'+note(s.message)+field('邮箱','email',s.email||'','email','autocomplete="email"')+(s.emailSent?field('邮箱验证码','otp','','text','inputmode="numeric" autocomplete="one-time-code"')+btn('验证并登录','model:verify','accent'):btn('发送邮箱验证码','model:send','accent'))+'</section>';
  return '<section class="wmodel"><header><b>真实模型 Agent</b><em>'+(s.state==='no_models'?'无可用模型':'连接状态')+'</em></header>'+note(s.message||'正在检查模型状态…')+btn('重新检查','model:status')+'</section>';
 }
 function renderAdvice(focus='copy'){
  const external=!!agentResult?.model?.enabled;
- const source=external?'真实模型：'+esc(modelInfo?.model||'已选择')+'；结果已由本地固定程序再次校验。':'当前显示本地规则建议，尚未调用真实模型。';
+ const source=external?'真实模型：'+esc(Object.values(modelInfo?.models||{copy:modelInfo?.model||'已选择'}).join(' / '))+'；结果已由本地固定程序再次校验。'+(modelInfo?.degraded?.storyboard?'\n05 已降级：'+esc(modelInfo.degraded.storyboard):'')+(modelInfo?.degraded?.quality?'\n07 已降级：'+esc(modelInfo.degraded.quality):''):'当前显示本地规则建议，尚未调用真实模型。';
  modal('F11 受控建议 · 只读影子',note(source+' 本次写入：任务 0、事件 0、素材 0；不会自动采用或发布。')+modelPanel()+adviceCards(),btn('查看本地规则建议','advice:'+focus)+btn('关闭','close','accent'),true);
  const card=$('#wadvice-'+focus);if(card)card.scrollIntoView({block:'start'})
 }
@@ -314,16 +316,49 @@ async function modelCommand(v){
   const email=val('email');modelStatus=await window.HIDAgentModel.verifyEmail(email,val('otp'));modelStatus.email=email;return renderAdvice()
  }
  if(v==='generate'){
-  window.HIDAgentModel.selectModel(val('model'));modelStatus={state:'generating',message:'正在生成文案，随后依次生成分镜和质检；请勿重复点击。'};renderAdvice();
+  modelStatus={state:'generating',message:'正在按 04／05／07 的主备配置生成；请勿重复点击。'};renderAdvice();
   try{
    const common={board:t.board,platform:t.platform,length:t.length,split:t.split,base_sha:t.layers?.[0]?.sha||'',tags:t.tags||[]};
    const generated=await window.HIDAgentModel.generateAll(t,agentResult,async(payload,external)=>agentApi(external?'model-shadow':'shadow',{...common,...payload}));
-   agentResult=generated.result;modelInfo={model:generated.model,usage:generated.usage};modelStatus=await window.HIDAgentModel.status();modelStatus.message='真实模型建议已生成并通过本地契约复核。';
+   agentResult=generated.result;modelInfo=generated;modelStatus=await window.HIDAgentModel.status();modelStatus.message='生成完成；实际模型、降级和幂等复用情况已写入 AI 台账。';
   }catch(e){
    modelStatus=await window.HIDAgentModel.status();modelStatus.message=e.message||String(e);
   }
   return renderAdvice()
  }
+}
+const aiRouteNames={copy:'04 文案生成',storyboard:'05 分镜时间线',quality:'07 结构化复核',audio_tag:'06 音效标签'};
+function aiModelOptions(current,empty=false){
+ const list=modelStatus?.models||[],values=[...new Set([current,...list.map(x=>x.id)].filter(Boolean))];
+ const entries=values.map(id=>{const item=list.find(x=>x.id===id);return [id,item?.name?item.name+'（'+id+'）':id]});
+ return opt(empty?[['','不使用备用模型'],...entries]:entries,current)
+}
+const aiSel=(name,key,current,empty=false)=>'<label>'+esc(name)+'<select name="'+key+'">'+aiModelOptions(current,empty)+'</select></label>';
+async function aiConfig(){
+ modelStatus=await window.HIDAgentModel.status();
+ const saved=await api('ai/config'),routes=saved.routes;
+ const sections=Object.entries(aiRouteNames).map(([route,name],i)=>{
+  const x=routes[route];
+  return '<details class="wai-route" '+(i===0?'open':'')+'><summary><b>'+esc(name)+'</b><small>'+esc(x.prompt_version)+'</small></summary>'+
+   group(aiSel('主模型',route+'_model',x.model),aiSel('备用模型',route+'_fallback',x.fallback_model,true))+
+   group(field('单次超时（秒）',route+'_timeout',x.timeout_ms/1000,'number','min="5" max="90" step="1"'),field('失败重试（0–2）',route+'_retries',x.max_retries,'number','min="0" max="2" step="1"'),field('温度（0–0.7）',route+'_temperature',x.temperature,'number','min="0" max="0.7" step="0.1"'))+'</details>'
+ }).join('');
+ modal('04　AI 调度设置',note('配置保存在本机内容工厂数据库，刷新不会丢失。主模型失败时按配置重试，再切换备用模型；本地契约不通过时不会靠重复生成绕过。')+sections+'<p class="wsafety">生产主模型会固定保存，Auto 可留作备用。更换主模型前请先跑三路线内部样本。WorkBuddy Cloud 凭据仍由现有登录会话管理，本设置不保存密钥，也不改变微信模型或发布总闸。</p>',btn('保存四类配置','ai:save','accent')+btn('查看 AI 台账','ai:runs_all')+btn('关闭','close'),'drawer')
+}
+async function aiSave(){
+ const routes={};
+ for(const route of Object.keys(aiRouteNames))routes[route]={
+  model:val(route+'_model'),fallback_model:val(route+'_fallback'),
+  timeout_ms:Math.round(Number(val(route+'_timeout'))*1000),max_retries:Number(val(route+'_retries')),
+  temperature:Number(val(route+'_temperature'))
+ };
+ await window.HIDAgentModel.saveRoutes(routes);modelStatus=await window.HIDAgentModel.status();return aiConfig()
+}
+async function aiRuns(all=false){
+ const taskId=all?'':t?.id||'',x=await window.HIDAgentModel.runLedger(taskId);
+ const rows=x.items.map(z=>'<details class="wai-run"><summary><b>'+esc(aiRouteNames[z.route]||z.route)+' · '+esc(z.status)+'</b><small>'+esc(z.started_at||'')+'</small></summary><dl><dt>请求 / 实际</dt><dd>'+esc(z.requested_model)+' → '+esc(z.actual_model||'—')+'</dd><dt>任务</dt><dd>'+esc(z.task_id)+'</dd><dt>耗时 / 尝试</dt><dd>'+esc(z.duration_ms||0)+' ms / 第 '+esc(z.attempt||1)+' 次登记'+(z.cache_hits?' · 复用 '+z.cache_hits+' 次':'')+'</dd><dt>提示词</dt><dd>'+esc(z.prompt_version)+'</dd></dl>'+(z.error?'<p class="wfailure">'+esc(z.error)+'</p>':'')+(z.trace?.length?note(z.trace.map(y=>(y.model||'模型')+' · '+(y.status||'')+(y.error?'：'+y.error:'')).join('\n')):'' )+'</details>').join('');
+ const shown={succeeded:0,failed:0,running:0};for(const item of x.items)shown[item.status]=(shown[item.status]||0)+1;
+ modal('07　AI 运行台账',note((taskId?'当前任务 · 显示 '+x.items.length+' 条登记':'全部任务 · 共 '+x.total+' 条登记')+'。当前显示：成功 '+(shown.succeeded||0)+' · 失败 '+(shown.failed||0)+' · 执行中 '+(shown.running||0))+'<div class="wai-summary">'+note('这里记录请求模型、实际模型、提示词版本、耗时、重试与具体错误；不会授予 AI 发布权限。')+'</div>'+(rows||note('尚无 AI 运行记录。')),btn('看当前任务','ai:runs')+btn('看全部','ai:runs_all')+btn('AI 调度设置','ai:config','accent')+btn('关闭','close'),'drawer')
 }
 async function qualityBoard(){
  const x=await agentApi('material-reviews');
@@ -336,7 +371,7 @@ function autoDetails(){
  const a=t.auto,report=a.quality||{};
  const chain=Array.from({length:9},(_,i)=>{const n=i+2,done=(a.step||1)>n||['awaiting_review','completed'].includes(a.status);return '<article class="wautoevent '+(done?'done':(a.step||1)===n?'now':'')+'"><b>'+num(n)+'　'+esc(steps[n-1][0])+'</b><span>'+esc(done?'已完成':(a.step||1)===n?(a.error||a.message):'等待前序节点')+'</span></article>'}).join('');
  const coverage=t.result?.meta?.frame_check?.green_coverage||[];
- modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?.meta?.frame_check?.audio_check?note('音频本地质检：'+t.result.meta.frame_check.audio_check.metrics.rms_db+' dB · '+t.result.meta.frame_check.audio_check.segments.length+' 个分时前景段；AI 未伪称听过音频'):'')+(t.sound_effects?.length?note('独立音效：'+t.sound_effects.map(x=>x.label+'／'+x.name).join('；')):note('独立音效：无合格匹配，保留绿幕分时自带音效'))+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+(a.ai.model||''):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('关闭','close'),true)
+ modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?.meta?.frame_check?.audio_check?note('音频本地质检：'+t.result.meta.frame_check.audio_check.metrics.rms_db+' dB · '+t.result.meta.frame_check.audio_check.segments.length+' 个分时前景段；AI 未伪称听过音频'):'')+(t.sound_effects?.length?note('独立音效：'+t.sound_effects.map(x=>x.label+'／'+x.name).join('；')):note('独立音效：无合格匹配，保留绿幕分时自带音效'))+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+Object.values(a.ai.models||{copy:a.ai.model||''}).join(' / '):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.ai?.degraded?.storyboard?note('05 分镜降级：'+a.ai.degraded.storyboard):'')+(a.ai?.degraded?.quality?note('07 复核降级：'+a.ai.degraded.quality):'')+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('AI 台账','ai:runs')+btn('AI 设置','ai:config')+btn('关闭','close'),true)
 }
 async function withTimeout(promise,ms,label){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+'超时，已自动降级')),ms)})])}finally{clearTimeout(timer)}
@@ -347,13 +382,17 @@ async function createAuto(platform,board){
  try{
   const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');
   if(status.state!=='ready')throw Error(status.message||'真实模型未就绪，使用本地自动文案');
-  const seed={board:platform==='xhs'?'BGO':board,platform,length:5.5,split:2.3,copy:{},layers:[],tags:[]};
-  const generated=await withTimeout(window.HIDAgentModel.generateAll(seed,null,async(input,external)=>agentApi(external?'model-shadow':'shadow',{board:seed.board,platform,length:5.5,split:2.3,...input})),75000,'AI文案与复核');
-  if(!generated.result.storyboard?.approved)throw Error('模型分镜未通过本路线台词与时间线复核，已自动使用本地合格分镜');
+  const seed={client_id:token,board:platform==='xhs'?'BGO':board,platform,length:5.5,split:2.3,copy:{},layers:[],tags:[]};
+  const generated=await withTimeout(window.HIDAgentModel.generateAll(seed,null,async(input,external)=>agentApi(external?'model-shadow':'shadow',{board:seed.board,platform,length:5.5,split:2.3,...input})),240000,'AI文案与复核');
+  if(!generated.result.storyboard?.approved)throw Error('分镜未通过本路线台词与时间线复核，已自动使用本地合格分镜');
   payload.candidate=generated.result.copy.copy;
   const modelIssues=(generated.result.quality?.issues||[]).filter(x=>x.source==='model');
-  payload.ai_bundle={storyboard:generated.result.storyboard,quality:{issues:modelIssues}};
-  payload.ai={status:'ready',model:generated.model,message:'同一次开始内完成真实文案、分镜和结构化AI复核'};
+  payload.ai_bundle={};
+  if(!generated.degraded.storyboard)payload.ai_bundle.storyboard=generated.result.storyboard;
+  if(!generated.degraded.quality)payload.ai_bundle.quality={issues:modelIssues};
+  payload.ai={status:'ready',model:generated.model,models:generated.models,degraded:generated.degraded,
+              runs:generated.runs,cached:generated.cached,
+              message:'04 文案已由真实模型生成；05／07 按各自结果继续或明确降级，详情见 AI 台账'};
  }catch(error){window.HIDAgentModel.cancel();payload.ai={status:'local_fallback',message:(error.message||String(error)).slice(0,240)}}
  const r=await action(payload);if(dlg.open)dlg.close();await refresh(r.id);followAuto()
 }
@@ -551,6 +590,10 @@ async function run(k,v,w){
  if(k==='inventory'||k==='help')return utilities(k);
  if(k==='advice')return showAdvice(v||'copy');
  if(k==='model')return modelCommand(v);
+ if(k==='ai'){
+  if(v==='config')return aiConfig();if(v==='save')return aiSave();
+  if(v==='runs')return aiRuns(false);if(v==='runs_all')return aiRuns(true)
+ }
  if(k==='quality')return qualityBoard();
  if(k==='reviewitem')return warehouse('','',v);
  if(k==='profile'){

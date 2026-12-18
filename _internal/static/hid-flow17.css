@@ -264,7 +264,7 @@
 @media(max-width:1200px){#wboard .wauto{grid-template-columns:auto 1fr auto}#wboard .wautosteps{display:none}#wboard .wauto p{max-width:30vw}}
 @media(max-width:850px){#wmodal .wroutes{grid-template-columns:1fr}#wmodal .wroute{min-height:150px}#wboard .wauto{grid-template-columns:1fr auto}#wboard .wautobar,#wboard .wauto p{display:none}}
 
-/* F19: one horizontal 01–10 chain, with tools owned by their actual nodes. */
+/* F20: one horizontal 01–10 chain, with persistent AI routing owned by actual nodes. */
 #hid-line #wboard{grid-template-rows:auto minmax(0,1fr) auto;transition:margin-right .18s}
 #wboard .wmain .wnodewrap{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:9px;min-width:0}
 #hid-line #wboard .wnodewrap .wnode{width:100%;flex:none}
@@ -292,5 +292,12 @@
 #wmodal .warchive{padding:8px 0;border-bottom:1px solid #2d496a}
 #wmodal .warchive b,#wmodal .warchive small{display:block;white-space:normal;overflow-wrap:anywhere}
 #wmodal .warchive small{margin-top:4px;color:#a9c2dc}
+#wmodal .wai-route,#wmodal .wai-run{margin:8px 0;padding:9px 10px;border:1px solid #315575;border-radius:8px;background:#102944}
+#wmodal .wai-route summary,#wmodal .wai-run summary{display:flex;flex-direction:column;gap:3px;cursor:pointer}
+#wmodal .wai-route summary small,#wmodal .wai-run summary small{color:#a9c2dc;overflow-wrap:anywhere}
+#wmodal .wai-route .wgroup{margin:8px 0}
+#wmodal .wai-run dl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:6px 8px}
+#wmodal .wai-run dt{color:#9fbad5}
+#wmodal .wai-run dd{margin:0;color:#edf7ff;overflow-wrap:anywhere}
 @media(max-width:1200px){#w17.drawer-open #wboard{margin-right:300px}#hid-line #wmodal.drawer{max-width:300px}}
 @media(max-width:900px){#w17.drawer-open #wboard{margin-right:0}#hid-line #wmodal.drawer{max-width:86vw;width:320px}#wboard .wheadstatus{display:none}}
