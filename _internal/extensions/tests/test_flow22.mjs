@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source=fs.readFileSync(new URL('../../static/hid-flow22-core.js',import.meta.url),'utf8');
+const context={window:{}};vm.runInNewContext(source,context);const core=context.window.HIDFlow22;
+const front=fs.readFileSync(new URL('../../static/hid-flow17.js',import.meta.url),'utf8');
+const task=(platform='dy',board='BGO')=>({platform,board,auto:{enabled:true,status:'running',step:6}});
+const routes=[null,task(),task('dy','商务KTV'),task('xhs','BGO')];
+
+test('every visible module is reachable from start and can reach the real receipt',()=>{
+ for(const current of routes){
+  const nodes=core.topology(current);assert.equal(nodes.length,18);
+  assert.equal(new Set(nodes.map(n=>n.id)).size,nodes.length);
+  assert.deepEqual([...core.validate(nodes)],[]);
+  assert.equal(nodes.some(n=>n.id==='platform'||n.name==='平台选择'),false);
+ }
+});
+
+test('Douyin opens only the BGO or KTV second page and renders the selected business',()=>{
+ const bgo=core.topology(task()),ktv=core.topology(task('dy','商务KTV'));
+ assert.equal(bgo.find(n=>n.id==='douyin').action,'douyin:routes');
+ assert.equal(bgo.find(n=>n.id==='routeBase').name,'酒吧底图');
+ assert.equal(bgo.find(n=>n.id==='routeScript').name,'姐妹情景话术');
+ assert.equal(ktv.find(n=>n.id==='routeBase').name,'包房底图');
+ assert.equal(ktv.find(n=>n.id==='routeScript').name,'队长 / 女孩话术');
+ assert.equal(ktv.find(n=>n.id==='xhsPost').action,'xhs:route');
+ assert.equal(ktv.find(n=>n.id==='xhsMark').action,'xhs:route');
+ const picker=front.match(/function douyinRoutes\(\)\{([\s\S]*?)\n\}/)?.[1]||'';
+ assert.match(picker,/routeCard\('dy','BGO'\)/);assert.match(picker,/routeCard\('dy','商务KTV'\)/);assert.doesNotMatch(picker,/routeCard\('xhs'/);
+});
+
+test('XHS converges through its own image and marker modules without Douyin audio',()=>{
+ const nodes=core.topology(task('xhs','BGO'));
+ assert.equal(nodes.find(n=>n.id==='xhs').action,'xhs:route');
+ assert.equal(nodes.find(n=>n.id==='assetBase').name,'独立图片');
+ assert.equal(nodes.find(n=>n.id==='assetReaction').name,'人物与标记');
+ assert.equal(nodes.find(n=>n.id==='assetAudio').name,'禁止音效轨');
+ assert.equal(nodes.some(n=>n.action==='asset:绿幕'||n.action==='audio'),false);
+ assert.equal(nodes.find(n=>n.id==='material').detail.includes('无音轨'),true);
+ assert.equal(nodes.find(n=>n.id==='routeBase').action,'douyin:routes');
+ assert.equal(nodes.find(n=>n.id==='routeScript').action,'douyin:routes');
+});
+
+test('every visible node action has a concrete frontend dispatcher',()=>{
+ const handlers={start:"if(k==='start'&&v==='config')",douyin:"if(k==='douyin'&&v==='routes')",xhs:"if(k==='xhs'&&v==='route')",nodefull:"if(k==='nodefull')",ai:"if(k==='ai')",asset:"if(k==='asset')",audio:"if(k==='audio')",feedback:"if(k==='feedback')"};
+ for(const current of routes)for(const n of core.topology(current)){
+  const command=n.action.split(':')[0];assert.ok(handlers[command],n.id+' missing handler registry');assert.ok(front.includes(handlers[command]),n.id+' missing concrete dispatcher '+n.action);
+ }
+ assert.ok(front.includes("btn('辅助配置 3 项 ↗','start:config'"));
+ assert.ok(front.includes("if(k==='checkpoint')return checkpoint()"));
+});
+
+test('failure and rework still target the actual functional modules',()=>{
+ assert.equal(core.stageNodeId(7,'bgo'),'quality');assert.equal(core.stageNodeId(6,'bgo'),'material');
+ assert.equal(core.stageNodeId(4,'xhs'),'copy');assert.equal(core.stageNodeId(8,'xhs'),'render');
+ assert.equal(core.stageNodeId(9,'ktv'),'review');assert.equal(core.stageNodeId(10,'ktv'),'publish');
+ assert.ok(front.includes('window.HIDFlow22.stageNodeId(flowView.failedStep,flowView.route)'));
+});

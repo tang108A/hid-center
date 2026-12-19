@@ -372,3 +372,46 @@
 @media(prefers-reduced-motion:reduce){#wboard #wwires .wire.live,#wboard #wwires .wire.rework-live{animation:none;stroke-dasharray:none}}
 @media(max-width:1250px){#wboard .wpower{width:150px}#wboard .wbrand span{display:none}}
 @media(max-width:900px){#wboard .wpower{width:130px;margin-left:auto}#wboard .wpower span{display:none}#wboard .energized .wnodewrap{min-width:94px}}
+
+/* F22: real branch-and-converge topology. Every visible node owns a live operation. */
+#hid-line #wboard{grid-template-rows:auto minmax(0,1fr) auto auto;background:radial-gradient(ellipse at 48% 35%,#12376766,transparent 62%),linear-gradient(145deg,#071a35,#061328 78%)}
+#wboard .wflow.branch22{min-width:1580px;min-height:560px;background:radial-gradient(circle at 53% 43%,#1e4c7440,transparent 53%)}
+#wboard .branch22 .wphases{top:2.2%;grid-template-columns:3.2fr 2.2fr 3.4fr 1.2fr;font-size:10px;color:#7fa6c9}
+#wboard .branch22 .wflow-wrap{position:absolute;z-index:3;min-width:0}
+#wboard .branch22 .f-start{left:1%;top:37%;width:7.4%}#wboard .branch22 .f-douyin,#wboard .branch22 .f-xhs{left:11%;width:7.5%}
+#wboard .branch22 .f-douyin{top:18%}#wboard .branch22 .f-xhs{top:64%}
+#wboard .branch22 .f-routeBase,#wboard .branch22 .f-routeScript,#wboard .branch22 .f-xhsPost,#wboard .branch22 .f-xhsMark{left:22%;width:9.5%}
+#wboard .branch22 .f-routeBase{top:8%}#wboard .branch22 .f-routeScript{top:25%}#wboard .branch22 .f-xhsPost{top:58%}#wboard .branch22 .f-xhsMark{top:74%}
+#wboard .branch22 .f-copy{left:34.5%;top:36%;width:9.5%}#wboard .branch22 .f-ai{left:46.5%;top:31%;width:11%}
+#wboard .branch22 .f-story{left:60%;top:38%;width:9%}#wboard .branch22 .f-material{left:71.5%;top:31%;width:10%}
+#wboard .branch22 .f-assetBase,#wboard .branch22 .f-assetReaction,#wboard .branch22 .f-assetAudio{left:83.5%;width:8%}
+#wboard .branch22 .f-assetBase{top:11%}#wboard .branch22 .f-assetReaction{top:31%}#wboard .branch22 .f-assetAudio{top:51%}
+#wboard .branch22 .f-quality{left:91.4%;top:31%;width:8.5%}#wboard .branch22 .f-render{left:91.4%;top:51%;width:8.5%}
+#wboard .branch22 .f-review{left:90.4%;top:67%;width:9.5%}#wboard .branch22 .f-publish{left:91.4%;top:88%;width:8.5%}
+#hid-line #wboard .branch22 .wflow-node{display:flex;position:relative;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;padding:11px 12px;text-align:left;white-space:normal;overflow:hidden;border-radius:9px;border:1px solid color-mix(in srgb,var(--module) 48%,#345272);background:linear-gradient(145deg,color-mix(in srgb,var(--module) 10%,#0c1d2c),#071421 76%);box-shadow:inset 0 1px #ffffff08,0 6px 18px #0004;color:#d6e8f5}
+#wboard .branch22 .wflow-node:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--module);opacity:.78}
+#wboard .branch22 .wflow-node .wf-head{display:flex;align-items:center;gap:6px;width:100%;min-width:0}
+#wboard .branch22 .wflow-node .wf-head b{font-size:14px;line-height:1.25;color:#e6f3ff;white-space:normal}
+#wboard .branch22 .wflow-node.large .wf-head b{font-size:16px}#wboard .branch22 .wflow-node.medium .wf-head b{font-size:15px}
+#wboard .branch22 .wflow-node.compact{padding:8px 10px;gap:5px}#wboard .branch22 .wflow-node.compact .wf-head b{font-size:12px}
+#wboard .branch22 .wflow-node .wf-head em{margin-left:auto;flex:none;padding:2px 5px;border:1px solid color-mix(in srgb,var(--module) 36%,transparent);border-radius:8px;color:var(--module);font-size:8px;line-height:1.35}
+#wboard .branch22 .wflow-node>small{display:block;color:#83a2ba;font-size:10px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+#wboard .branch22 .wflow-node.large>small{font-size:11px}
+#hid-line #wboard .branch22 .wflow-node.done{border-color:#48d7b4;background:linear-gradient(145deg,#164b46,#0d2c35);box-shadow:0 0 16px #39d9b526,inset 0 1px 6px #8fffe122}
+#wboard .branch22 .wflow-node.done:before{background:#56e4bf}#wboard .branch22 .wflow-node.done .wf-head em{color:#72efd0;border-color:#48d7b455}
+#hid-line #wboard .branch22 .wflow-node.here{border-color:#8ee8ff;background:linear-gradient(145deg,#166ba0,#173f72);box-shadow:0 0 0 3px #62cfff18,0 0 28px #39aaff48,inset 0 1px 8px #8bf5ff38}
+#wboard .branch22 .wflow-node.here .wf-head em{color:#e5fbff;border-color:#8ee8ff66}
+#hid-line #wboard .branch22 .wflow-node.stop{border-color:#ff6673;background:linear-gradient(145deg,#6e293c,#351b30);box-shadow:0 0 0 3px #ff4f6418,0 0 28px #ff375640}
+#wboard .branch22 .wflow-node.stop:before{background:#ff6673}#wboard .branch22 .wflow-node.stop .wf-head em{color:#ffb0b7;border-color:#ff667366}
+#hid-line #wboard .branch22 .wflow-node.later{border-color:#405d78;background:linear-gradient(145deg,#172e4b,#0d203b);color:#c2d3e6;box-shadow:inset 0 1px 4px #9bcfff0c}
+#wboard .branch22 .wflow-node.unselected{opacity:.46;filter:saturate(.55)}
+#hid-line #wboard .branch22 .waux{width:100%;margin-top:6px;padding:4px 6px;border-color:#574a7c;background:#211b37;color:#c9b5f3;font-size:9px}
+#wboard .wmodulebar{position:static;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px;margin-top:6px;padding:7px 0 0;border-top:1px solid #29496b}
+#hid-line #wboard .wmodulebar button{min-width:0;padding:5px 4px;font-size:10px;white-space:normal;border-color:#315475;background:linear-gradient(120deg,#102946,#12233f);color:#bcd5ec}
+#wmodal .wroutes-two{grid-template-columns:repeat(2,minmax(0,1fr))}#wmodal .wroutes-one{grid-template-columns:1fr}
+#wmodal .wstartchoices{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 18px}#wmodal .wstartchoices button{flex:1;min-width:220px;min-height:44px}
+#wmodal .wstartgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0}
+#wmodal .wstartgrid article{padding:13px;border:1px solid #3b3560;border-radius:9px;background:#17172b}#wmodal .wstartgrid article b{color:#d2c2ef}
+#wmodal .wstartgrid article p{min-height:42px;color:#a9a1bd;font-size:12px;line-height:1.65}#wmodal .wstartgrid article button{width:100%;justify-content:center}
+@media(max-width:900px){#wmodal .wstartgrid,#wmodal .wroutes-two{grid-template-columns:1fr}#wboard .wmodulebar{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1250px){#wboard .branch22 .wflow-node .wf-head em{display:none}}

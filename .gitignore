@@ -29,11 +29,13 @@ _internal/extensions/tests/*
 !_internal/extensions/tests/test_ai_router_f20.py
 !_internal/extensions/tests/test_ai_router_f20.mjs
 !_internal/extensions/tests/test_flow21.mjs
+!_internal/extensions/tests/test_flow22.mjs
 !_internal/static/
 _internal/static/*
 !_internal/static/hid-flow17.js
 !_internal/static/hid-flow17.css
 !_internal/static/hid-flow21-core.js
+!_internal/static/hid-flow22-core.js
 !_internal/static/hid-cloud-config.js
 !_internal/static/hid-agent-model.js
 !_internal/static/hid-lifecycle.js
