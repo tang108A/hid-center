@@ -567,7 +567,7 @@ def desk():
                 if saved:
                     try:gate=json.loads(saved[0])
                     except (ValueError,TypeError):gate={'active_platform':'paused','strict_mutex':True,'error':'总闸配置无法读取'}
-        return dict(version='20261219-U3.9-F22',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs,platform_gate=gate,audio=audio.summary(c))
+        return dict(version='20261219-U3.9-F22.1',boards=b.boards(),counts=counts,tasks=tasks,wb=dict(stories=wb['stories'],reviews=wb['reviews']),scan=b.meta(c,'scan'),progress=b.state,root=str(b.ROOT),base=str(b.SOURCE),folders={k:str(v) for k,v in b.FIXED.items()},copy_dirs={k:str(v) for k,v in b.COPY.items()},green_dir=str(b.GREEN),emotion_folders={k:str(v) for k,v in b.EMOTION_DIRS.items()},out=str(b.OUT),devices=devs,platform_gate=gate,audio=audio.summary(c))
 @router.get('/list')
 def search(role:str='',scope:str='',q:str='',page:int=0):
     sql='select info from assets where 1=1';args=[]

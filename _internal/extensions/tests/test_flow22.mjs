@@ -57,3 +57,17 @@ test('failure and rework still target the actual functional modules',()=>{
  assert.equal(core.stageNodeId(9,'ktv'),'review');assert.equal(core.stageNodeId(10,'ktv'),'publish');
  assert.ok(front.includes('window.HIDFlow22.stageNodeId(flowView.failedStep,flowView.route)'));
 });
+
+test('adaptive shell removes the duplicate rail and provides the complete console dock',()=>{
+ const draw=front.match(/function draw\(\)\{([\s\S]*?)\nfunction fitLegacy/)[1];
+ assert.doesNotMatch(draw,/\+rail\(\)/);
+ assert.ok(draw.includes('wrunconsole'));assert.ok(draw.includes('wmodulerow'));
+ assert.ok(draw.includes("btn('返回中控','exit'"));
+ assert.ok(front.includes("if(k==='exit')"));
+ assert.ok(draw.includes("btn('使用说明','help')"));
+ assert.ok(draw.includes('</svg></div></div></div>'));
+ const css=fs.readFileSync(new URL('../../static/hid-flow17.css',import.meta.url),'utf8');
+ assert.ok(css.includes('#hid-line.wf-on #w17{position:fixed;inset:0'));
+ assert.ok(css.includes('#wboard .wflow.branch22{width:100%;min-width:0;min-height:0'));
+ assert.ok(!front.includes('Math.max(740,innerHeight-top-12)'));
+});

@@ -102,18 +102,20 @@ function draw(){
  const aiModel=t?.auto?.ai?.models?.copy||t?.auto?.ai?.model;
  const node=n=>{
   const s=nodeState(n),cls=stateClass[s]||'later',tag=selected(n)?stateLabel[s]||s:'路线待命',detail=n.id==='ai'&&aiModel?'任务模型 '+aiModel+' · 主备调度':n.detail;
-  return '<div class="wflow-wrap f-'+n.id+'"><button type="button" class="wflow-node '+n.kind+' '+cls+(selected(n)?'':' unselected')+'" style="--module:'+tones[n.tone]+';height:'+n.height+'px" data-wf="'+esc(n.action)+'" data-flow-id="'+n.id+'" data-stage="'+n.stage+'" data-state="'+s+'" '+(n.stage===flowView.current&&n.id!=='ai'&&selected(n)?'aria-current="step"':'')+' aria-label="'+esc(n.name+' · '+tag)+'" title="'+esc(n.name+' · '+tag)+'"><span class="wf-head"><b>'+esc(n.name)+'</b><em>'+esc(tag)+'</em></span><small>'+esc(detail)+'</small></button>'+(n.id==='start'?btn('辅助配置 3 项 ↗','start:config','waux'):'')+'</div>'
+  return '<div class="wflow-wrap f-'+n.id+'"><button type="button" class="wflow-node '+n.kind+' '+cls+(selected(n)?'':' unselected')+'" style="--module:'+tones[n.tone]+';height:calc('+n.height+'px * var(--node-scale,1))" data-wf="'+esc(n.action)+'" data-flow-id="'+n.id+'" data-stage="'+n.stage+'" data-state="'+s+'" '+(n.stage===flowView.current&&n.id!=='ai'&&selected(n)?'aria-current="step"':'')+' aria-label="'+esc(n.name+' · '+tag)+'" title="'+esc(n.name+' · '+tag)+'"><span class="wf-head"><b>'+esc(n.name)+'</b><em>'+esc(tag)+'</em></span><small>'+esc(detail)+'</small></button>'+(n.id==='start'?btn('辅助配置 3 项 ↗','start:config','waux'):'')+'</div>'
  };
- const modules='<nav class="wmodulebar" aria-label="真实辅助模块">'+
-  btn('任务队列','queue')+btn('D 盘素材仓','inventory')+btn('素材管理','warehouse')+btn('独立音效库','audio')+
-  btn('AI 设置','ai:config')+btn('AI 台账','ai:runs')+btn('质量分级','quality')+btn('旧稿','stories')+
-  btn('人物资料','people')+btn('历史回传','records')+'</nav>';
- board.className=railOpen?'expanded':'';
+ const moduleRows=[
+  [btn('任务队列','queue'),btn('D 盘素材仓','inventory'),btn('素材管理','warehouse'),btn('独立音效库','audio'),btn('AI 设置','ai:config'),btn('AI 台账','ai:runs'),btn('质量分级','quality'),btn('旧稿样品库','stories'),btn('人物资料','people')],
+  [btn('历史回传','records'),btn('文案 AI','advice:copy'),btn('分镜 AI','advice:storyboard'),btn('内容复核','wb'),btn('执行与草稿','nodefull:9'),btn('原发布台','old'),btn('新建任务','new'),btn('刷新状态','refresh'),btn('使用说明','help')]
+ ];
+ const modules='<nav class="wmodulebar" aria-label="真实辅助模块">'+moduleRows.map(row=>'<div class="wmodulerow">'+row.join('')+'</div>').join('')+'</nav>';
+ board.className='';
  board.innerHTML=
- '<header class="wbar"><div class="wbrand"><b>霖哥内容工厂</b><span>F22 · 真实功能分支汇流</span></div><div class="wpower '+(flowView.active?'on':'')+'"><span>真实任务进度</span><strong>'+flowView.progress+'%</strong><div><i style="width:'+flowView.progress+'%"></i></div><small>'+(flowView.attempt?'尝试 '+flowView.attempt+' / '+flowView.maxAttempts:'等待真实任务')+'</small></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>'+esc(hint)+'</small></div></header>'+
+ '<header class="wbar wtop22"><div class="wbrand"><i class="wlogo">HID</i><div><b>霖哥内容工厂</b><span>真实功能 · 分支汇流 · F22.1</span></div></div><div class="wtopchips" aria-hidden="true"><span>子项独立出线</span><span class="blue">AI 模型独立主节点</span><span>曲线展开与汇流</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>总闸 '+esc(state.platform_gate?.active_platform||'paused')+'</small></div>'+btn('返回中控','exit','wexit')+'</header>'+
  '<div class="wstage"><div class="wviewport"><div class="wflow branch22 '+(flowView.active?'is-active':'')+(flowView.failedStep?' is-fault':'')+'" data-route="'+flowView.route+'" aria-label="真实功能分支汇流流水线">'+
- '<div class="wphases" aria-hidden="true"><span>平台与业务子项</span><span>文案与 AI</span><span>素材与质量</span><span>人工后段</span></div>'+flowTopology.map(node).join('')+'<svg id="wwires" aria-hidden="true"></svg></div></div>'+rail()+'</div>'+modules+
- '<footer class="wfoot"><span>已通过 · 青绿常亮</span><span>运行中 · 蓝白电流</span><span>故障 · 红色返工</span><span>待处理 · 灰蓝实线</span><b>平台总闸：'+esc(state.platform_gate?.active_platform||'paused')+'</b><small>每个模块均可打开真实功能；手机后段不自动公开发布</small></footer>';
+ '<div class="wcanvasnote"><b>真实分支逻辑</b><span>开始直达抖音 / 小红书 · 子项独立连接并汇流</span></div><div class="wphases" aria-hidden="true"><span>平台与业务子项</span><span>文案与 AI</span><span>素材与质量</span><span>人工后段</span></div>'+flowTopology.map(node).join('')+'<svg id="wwires" aria-hidden="true"></svg></div></div></div>'+
+ '<section class="wrunconsole '+(hold?'blocked':flowView.active?'active':t?'complete':'')+'"><div><b>'+esc(hold?'流程暂停 / 故障返工':flowView.active?'自动生产链运行中':t?'真实任务状态':'流水线待启动')+'</b><small>'+esc(hint)+'</small></div><div><strong>'+flowView.progress+'%</strong><span>'+esc(receiptStatus||status)+(flowView.attempt?' · 尝试 '+esc(flowView.attempt)+' / '+esc(flowView.maxAttempts):'')+'</span></div></section>'+modules+
+ '<footer class="wfoot"><div><span>已通过 · 青绿常亮</span><span>运行中 · 蓝白电流</span><span>故障 · 红色返工</span><span>待处理 · 灰蓝实线</span></div><div><b>平台总闸：'+esc(state.platform_gate?.active_platform||'paused')+'</b><small>不自动公开发布 · 手机人工终审与发布确认</small></div></footer>';
  fit()
 }
 function fitLegacy(){
@@ -198,8 +200,8 @@ function fitLegacy(){
 }
 function fit(){
  if(!board?.isConnected||!board.clientWidth)return;
- const top=board.getBoundingClientRect().top+scrollY;
- board.style.height=Math.max(740,innerHeight-top-12)+'px';
+ board.style.height=innerHeight+'px';
+ const flow=$('.branch22');if(flow)flow.style.setProperty('--node-scale',Math.max(.62,Math.min(1,flow.clientHeight/560)).toFixed(3));
  const svg=$('#wwires');if(!svg||!flowView||!flowTopology)return;
  const r=svg.getBoundingClientRect(),nodes=Object.fromEntries([...board.querySelectorAll('[data-flow-id]')].map(el=>[el.dataset.flowId,el])),meta=Object.fromEntries(flowTopology.map(n=>[n.id,n]));
  if(!r.width||Object.keys(nodes).length!==flowTopology.length)return;
@@ -596,6 +598,7 @@ async function run(k,v,w){
  if(k==='close'){dlg.close();return}
  if(k==='closefault'){faultDlg?.close();return}
  if(k==='refresh'){faultDlg?.close();dlg.close();return refresh(t?.id)}
+ if(k==='exit'){const target=document.querySelector('.mode-btn[data-group="monitor"]');if(target)target.click();else switchView(false);return}
  if(k==='old'||k==='package'){if(!t)return start();switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
  if(k==='start'&&v==='config')return startConfig();
  if(k==='douyin'&&v==='routes')return douyinRoutes();
@@ -700,7 +703,7 @@ async function hit(op){
  if(op==='model:cancel'){window.HIDAgentModel?.cancel();return}
  if(!op||lock)return;
  const cmd=op.split(':')[0];
- if(unsaved&&['feedback','step','prev','next','find','inspect','close','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
+ if(unsaved&&['feedback','step','prev','next','find','inspect','close','exit','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
  lock=true;const err=$('.werror');if(err)err.textContent='处理中…';host.setAttribute('aria-busy','true');
  try{await run(...op.split(':'));if(err?.isConnected&&err.textContent==='处理中…')err.textContent=''}
  catch(e){fault(e)}finally{lock=false;host.removeAttribute('aria-busy')}
