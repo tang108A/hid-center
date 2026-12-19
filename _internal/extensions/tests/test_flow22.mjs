@@ -71,3 +71,16 @@ test('adaptive shell removes the duplicate rail and provides the complete consol
  assert.ok(css.includes('#wboard .wflow.branch22{width:100%;min-width:0;min-height:0'));
  assert.ok(!front.includes('Math.max(740,innerHeight-top-12)'));
 });
+
+test('F22.2 keeps module colors, separates the right rail and persists calm background mode',()=>{
+ const css=fs.readFileSync(new URL('../../static/hid-flow17.css',import.meta.url),'utf8');
+ assert.ok(css.includes('.branch22 .wflow-node.done{border-color:color-mix(in srgb,var(--module) 68%,#48d7b4)'));
+ assert.ok(css.includes('.branch22 .wflow-node.done:before{background:var(--module)}'));
+ assert.ok(css.includes('.f-assetBase,#wboard .branch22 .f-assetReaction,#wboard .branch22 .f-assetAudio{left:81.8%;width:7.4%}'));
+ assert.ok(css.includes('.f-quality{top:24%}'));
+ assert.ok(css.includes('.f-review{top:68%}'));
+ assert.ok(css.includes('#hid-line.wf-on #wboard.low-sat{'));
+ assert.ok(front.includes("localStorage.setItem('hid.flow.saturation'"));
+ assert.ok(front.includes("if(k==='background')"));
+ assert.ok(front.includes("btn(lowSat?'背景：低饱和':'背景：标准'"));
+});

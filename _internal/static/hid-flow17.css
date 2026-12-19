@@ -383,11 +383,12 @@
 #wboard .branch22 .f-routeBase,#wboard .branch22 .f-routeScript,#wboard .branch22 .f-xhsPost,#wboard .branch22 .f-xhsMark{left:22%;width:9.5%}
 #wboard .branch22 .f-routeBase{top:8%}#wboard .branch22 .f-routeScript{top:25%}#wboard .branch22 .f-xhsPost{top:58%}#wboard .branch22 .f-xhsMark{top:74%}
 #wboard .branch22 .f-copy{left:34.5%;top:36%;width:9.5%}#wboard .branch22 .f-ai{left:46.5%;top:31%;width:11%}
-#wboard .branch22 .f-story{left:60%;top:38%;width:9%}#wboard .branch22 .f-material{left:71.5%;top:31%;width:10%}
-#wboard .branch22 .f-assetBase,#wboard .branch22 .f-assetReaction,#wboard .branch22 .f-assetAudio{left:83.5%;width:8%}
+#wboard .branch22 .f-story{left:59.5%;top:38%;width:9%}#wboard .branch22 .f-material{left:70.8%;top:31%;width:9.2%}
+#wboard .branch22 .f-assetBase,#wboard .branch22 .f-assetReaction,#wboard .branch22 .f-assetAudio{left:81.8%;width:7.4%}
 #wboard .branch22 .f-assetBase{top:11%}#wboard .branch22 .f-assetReaction{top:31%}#wboard .branch22 .f-assetAudio{top:51%}
-#wboard .branch22 .f-quality{left:91.4%;top:31%;width:8.5%}#wboard .branch22 .f-render{left:91.4%;top:51%;width:8.5%}
-#wboard .branch22 .f-review{left:90.4%;top:67%;width:9.5%}#wboard .branch22 .f-publish{left:91.4%;top:88%;width:8.5%}
+#wboard .branch22 .f-quality,#wboard .branch22 .f-render,#wboard .branch22 .f-review,#wboard .branch22 .f-publish{left:91.2%;width:8.4%}
+#wboard .branch22 .f-quality{top:24%}#wboard .branch22 .f-render{top:51%}
+#wboard .branch22 .f-review{top:68%}#wboard .branch22 .f-publish{top:89%}
 #hid-line #wboard .branch22 .wflow-node{display:flex;position:relative;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;padding:11px 12px;text-align:left;white-space:normal;overflow:hidden;border-radius:9px;border:1px solid color-mix(in srgb,var(--module) 48%,#345272);background:linear-gradient(145deg,color-mix(in srgb,var(--module) 10%,#0c1d2c),#071421 76%);box-shadow:inset 0 1px #ffffff08,0 6px 18px #0004;color:#d6e8f5}
 #wboard .branch22 .wflow-node:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--module);opacity:.78}
 #wboard .branch22 .wflow-node .wf-head{display:flex;align-items:center;gap:6px;width:100%;min-width:0}
@@ -397,8 +398,8 @@
 #wboard .branch22 .wflow-node .wf-head em{margin-left:auto;flex:none;padding:2px 5px;border:1px solid color-mix(in srgb,var(--module) 36%,transparent);border-radius:8px;color:var(--module);font-size:8px;line-height:1.35}
 #wboard .branch22 .wflow-node>small{display:block;color:#83a2ba;font-size:10px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
 #wboard .branch22 .wflow-node.large>small{font-size:11px}
-#hid-line #wboard .branch22 .wflow-node.done{border-color:#48d7b4;background:linear-gradient(145deg,#164b46,#0d2c35);box-shadow:0 0 16px #39d9b526,inset 0 1px 6px #8fffe122}
-#wboard .branch22 .wflow-node.done:before{background:#56e4bf}#wboard .branch22 .wflow-node.done .wf-head em{color:#72efd0;border-color:#48d7b455}
+#hid-line #wboard .branch22 .wflow-node.done{border-color:color-mix(in srgb,var(--module) 68%,#48d7b4);background:linear-gradient(145deg,color-mix(in srgb,var(--module) 12%,#0c1d2c),#071421 76%);box-shadow:inset 0 1px #ffffff0a,0 0 15px #48d7b211}
+#wboard .branch22 .wflow-node.done:before{background:var(--module)}#wboard .branch22 .wflow-node.done .wf-head em{color:#72efd0;border-color:#48d7b455}
 #hid-line #wboard .branch22 .wflow-node.here{border-color:#8ee8ff;background:linear-gradient(145deg,#166ba0,#173f72);box-shadow:0 0 0 3px #62cfff18,0 0 28px #39aaff48,inset 0 1px 8px #8bf5ff38}
 #wboard .branch22 .wflow-node.here .wf-head em{color:#e5fbff;border-color:#8ee8ff66}
 #hid-line #wboard .branch22 .wflow-node.stop{border-color:#ff6673;background:linear-gradient(145deg,#6e293c,#351b30);box-shadow:0 0 0 3px #ff4f6418,0 0 28px #ff375640}
@@ -469,3 +470,14 @@
 @media(max-width:1120px){#wboard .wtopchips{display:none}#wboard .wtop22 .wbrand span{display:none}}
 @media(max-height:760px){#hid-line.wf-on #wboard{grid-template-rows:52px minmax(0,1fr) auto auto 24px}#hid-line #wboard .wtop22{min-height:52px}#wboard .wtop22 .wlogo{height:32px}#wboard .wstage{margin:6px 0 5px}#wboard .wrunconsole{min-height:44px;margin-bottom:5px;padding:5px 12px}#wboard .wrunconsole small{margin-top:1px}#hid-line #wboard .wmodulebar button{min-height:24px;padding:2px 4px 5px}#wboard .wfoot{height:24px;padding-top:2px}}
 @media(max-width:760px){#hid-line.wf-on #wboard{padding:0 8px}#wboard .wtop22 .wheadstatus{display:none}#wboard .wtop22 .wexit{margin-left:auto}#wboard .wmodulerow{grid-template-columns:repeat(3,minmax(0,1fr))}#wboard .wfoot>div:last-child{display:none}#wboard .wcanvasnote span{display:none}}
+
+/* F22.2: preserve module identity colors, separate the right column, optional calm background. */
+#hid-line #wboard .wbgmode{flex:none;padding:6px 10px;border-color:#3c596b;background:#111f29;color:#a9c2ce;font-size:10px;white-space:nowrap}
+#hid-line.wf-on #wboard.low-sat{background:radial-gradient(circle at 55% 39%,#28323a55,transparent 48%),linear-gradient(145deg,#111920,#090e13 78%)}
+#wboard.low-sat .wstage{border-color:#303a43;background:#0d141a}
+#wboard.low-sat .wviewport{background-image:radial-gradient(#4a555e55 .8px,transparent .8px)}
+#wboard.low-sat .wflow.branch22{background:radial-gradient(circle at 53% 43%,#3b465022,transparent 55%)}
+#wboard.low-sat .wcanvasnote,#wboard.low-sat .wcanvasnote span{color:#71818c}
+#wboard.low-sat .wcanvasnote b{color:#9aabb5}
+#wboard.low-sat .wtopchips span{border-color:#3c4b55;background:#151f26;color:#9babb5}
+#wboard.low-sat .wtopchips span.blue{border-color:#4b667a;background:#182a37;color:#b1cad9}

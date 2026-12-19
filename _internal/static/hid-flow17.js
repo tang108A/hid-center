@@ -22,7 +22,8 @@ async function request(url,v){
  if(!r.ok){const detail=typeof x.detail==='string'?x.detail:typeof x.error==='string'?x.error:'请求未完成';throw failure('接口失败：'+endpoint+' · HTTP '+r.status+'；'+detail,r.status)}return x
 }
 const api=(k,v)=>request(base+k,v),agentApi=(k,v)=>request(agentBase+k,v);
-let root,host,board,dlg,faultDlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,autoPoll,autoBusy=false,unsaved=false,agentResult=null,modelStatus=null,modelInfo=null,flowView=null,flowTopology=null;
+let root,host,board,dlg,faultDlg,old,state,t,lock=false,token,pick,filter='',page=0,results,selected,poll,autoPoll,autoBusy=false,unsaved=false,agentResult=null,modelStatus=null,modelInfo=null,flowView=null,flowTopology=null,lowSat=false;
+try{lowSat=localStorage.getItem('hid.flow.saturation')==='low'}catch{}
 const $=q=>host.querySelector(q), val=k=>dlg.querySelector('[name="'+k+'"]')?.value||'',yes=k=>!!dlg.querySelector('[name="'+k+'"]')?.checked;
 const action=async v=>api('apply',{id:t?.id,rev:t?.rev,...v});
 const play=(x,final=false)=>{const src=base+'preview/'+(final?t.id+'?final=true':x.id);return ['图片','动图'].includes(x.kind)?'<img src="'+src+'" alt="素材预览">':['视频','音频'].includes(x.kind)?'<video controls preload="metadata" crossorigin="use-credentials" playsinline src="'+src+'"></video>':note('保留原件，未作为可用画面')};
@@ -109,9 +110,9 @@ function draw(){
   [btn('历史回传','records'),btn('文案 AI','advice:copy'),btn('分镜 AI','advice:storyboard'),btn('内容复核','wb'),btn('执行与草稿','nodefull:9'),btn('原发布台','old'),btn('新建任务','new'),btn('刷新状态','refresh'),btn('使用说明','help')]
  ];
  const modules='<nav class="wmodulebar" aria-label="真实辅助模块">'+moduleRows.map(row=>'<div class="wmodulerow">'+row.join('')+'</div>').join('')+'</nav>';
- board.className='';
+ board.className=lowSat?'low-sat':'';
  board.innerHTML=
- '<header class="wbar wtop22"><div class="wbrand"><i class="wlogo">HID</i><div><b>霖哥内容工厂</b><span>真实功能 · 分支汇流 · F22.1</span></div></div><div class="wtopchips" aria-hidden="true"><span>子项独立出线</span><span class="blue">AI 模型独立主节点</span><span>曲线展开与汇流</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>总闸 '+esc(state.platform_gate?.active_platform||'paused')+'</small></div>'+btn('返回中控','exit','wexit')+'</header>'+
+ '<header class="wbar wtop22"><div class="wbrand"><i class="wlogo">HID</i><div><b>霖哥内容工厂</b><span>真实功能 · 分支汇流 · F22.2</span></div></div><div class="wtopchips" aria-hidden="true"><span>子项独立出线</span><span class="blue">AI 模型独立主节点</span><span>曲线展开与汇流</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>总闸 '+esc(state.platform_gate?.active_platform||'paused')+'</small></div>'+btn(lowSat?'背景：低饱和':'背景：标准','background','wbgmode')+btn('返回中控','exit','wexit')+'</header>'+
  '<div class="wstage"><div class="wviewport"><div class="wflow branch22 '+(flowView.active?'is-active':'')+(flowView.failedStep?' is-fault':'')+'" data-route="'+flowView.route+'" aria-label="真实功能分支汇流流水线">'+
  '<div class="wcanvasnote"><b>真实分支逻辑</b><span>开始直达抖音 / 小红书 · 子项独立连接并汇流</span></div><div class="wphases" aria-hidden="true"><span>平台与业务子项</span><span>文案与 AI</span><span>素材与质量</span><span>人工后段</span></div>'+flowTopology.map(node).join('')+'<svg id="wwires" aria-hidden="true"></svg></div></div></div>'+
  '<section class="wrunconsole '+(hold?'blocked':flowView.active?'active':t?'complete':'')+'"><div><b>'+esc(hold?'流程暂停 / 故障返工':flowView.active?'自动生产链运行中':t?'真实任务状态':'流水线待启动')+'</b><small>'+esc(hint)+'</small></div><div><strong>'+flowView.progress+'%</strong><span>'+esc(receiptStatus||status)+(flowView.attempt?' · 尝试 '+esc(flowView.attempt)+' / '+esc(flowView.maxAttempts):'')+'</span></div></section>'+modules+
@@ -599,6 +600,10 @@ async function run(k,v,w){
  if(k==='closefault'){faultDlg?.close();return}
  if(k==='refresh'){faultDlg?.close();dlg.close();return refresh(t?.id)}
  if(k==='exit'){const target=document.querySelector('.mode-btn[data-group="monitor"]');if(target)target.click();else switchView(false);return}
+ if(k==='background'){
+  lowSat=!lowSat;try{localStorage.setItem('hid.flow.saturation',lowSat?'low':'standard')}catch{}
+  board.classList.toggle('low-sat',lowSat);const b=board.querySelector('[data-wf="background"]');if(b)b.textContent=lowSat?'背景：低饱和':'背景：标准';return
+ }
  if(k==='old'||k==='package'){if(!t)return start();switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
  if(k==='start'&&v==='config')return startConfig();
  if(k==='douyin'&&v==='routes')return douyinRoutes();
