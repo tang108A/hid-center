@@ -717,11 +717,12 @@ import profiles_api
 import publish_api
 import ops_api
 import content_auto_api
-import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30
+import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30,wechat_w31
 observer=w30.Observer(APP_DB)
 u2_verify.install(app,require_browser_admin,APP_DB)
 u2_review.install(app,require_browser_admin,APP_DB)
 wechat_mute.install(app,require_browser_admin,APP_DB)
+wechat_w31.install(app,require_browser_admin,APP_DB)
 import lifecycle
 LIFECYCLE = lifecycle.LifecycleManager(HOME, MAIN)
 LIFECYCLE.install(app, require_browser_admin)

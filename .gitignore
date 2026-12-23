@@ -14,6 +14,7 @@ docs/交接_20261222/*
 !docs/交接_20261222/交接包校验结果.txt
 !docs/交接_20261222/W31修复待办清单.md
 !docs/交接_20261222/W31修复落地清单_对照代码.md
+!docs/交接_20261222/给师傅_W31配合工单.md
 !_internal/
 _internal/*
 !_internal/extensions/
@@ -61,6 +62,8 @@ _internal/extensions/*
 !_internal/extensions/u2_reader.py
 !_internal/extensions/u2_verify.py
 !_internal/extensions/w30_regression.py
+!_internal/extensions/w31_regression.py
+!_internal/extensions/wechat_w31.py
 !_internal/extensions/wechat_flow30.py
 !_internal/extensions/xhs_executor.py
 !_internal/extensions/bgo30_cast.json
