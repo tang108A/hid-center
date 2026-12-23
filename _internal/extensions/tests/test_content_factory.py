@@ -280,6 +280,9 @@ class FixedProgramRegressionTests(unittest.TestCase):
         self.old_emotion_dirs = assets.EMOTION_DIRS.copy()
         self.old_copy = assets.COPY.copy()
         self.old_verify = maker.verify_render
+        av=mock.patch.object(api.senses,"inspect_result",return_value={"vision":{"frames":[{}]},"audio":[],"warnings":[],"hard_faults":[]})
+        av.start()
+        self.addCleanup(av.stop)
         maker.verify_render = lambda task, path: {"decoded_frames": round(task["length"] * 25), "expected_frames": round(task["length"] * 25),
             "green_coverage": [], "hard_faults": [], "warnings": [], "codes": [], "full_decode": True}
         for scope, folder in [("BGO/抖音", "bgo"), ("商务KTV/抖音", "ktv"), ("BGO/小红书", "xhs")]:
@@ -337,7 +340,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
                 if include_green:
                     for emotion in assets.EMOTIONS:
                         insert(db, media(assets.EMOTION_DIRS[emotion], "green-" + emotion + ".mp4", "绿幕", emotion, duration=green_duration))
-            payload = {"platform": platform, "qty": 1, "token": "auto-test-0001", "auto": True}
+            payload = {"platform": platform, "qty": 1, "token": "auto-test-0001", "auto": True, "script_version":"F25"}
             if platform == "dy":
                 payload["board"] = board
             task = api.create(db, payload)
@@ -370,7 +373,7 @@ class FixedProgramRegressionTests(unittest.TestCase):
             task = self.read_task(key)
             first_green = [x["sha"] for x in task["layers"] if x["role"] == "绿幕"]
             self.assertEqual(task["state"], "内部已完成")
-            self.assertEqual(task["auto"]["progress"], 100)
+            self.assertEqual(task["auto"]["progress"], 80)
             self.assertEqual(task["auto"]["status"], "completed")
             self.assertEqual([x["role"] for x in task["layers"]], ["底图", "绿幕", "绿幕"])
             self.assertTrue(task["result"]["internal"])
@@ -380,7 +383,9 @@ class FixedProgramRegressionTests(unittest.TestCase):
             self.assertTrue(task["qc"]["mobile_review_required"])
             self.assertFalse(task["postproduction"]["auto_publish"])
             self.assertTrue(task["qc"]["automatic"])
-            self.assertEqual(task["auto_receipt"]["state"], "simulated")
+            self.assertEqual(task["auto_receipt"]["state"], "local_checked")
+            self.assertFalse(task["preflight"]["sent"])
+            self.assertFalse(task["preflight"]["submitted"])
             self.assertNotIn("package", task)
             db = sqlite3.connect(assets.STORE / "desk.db")
             try:

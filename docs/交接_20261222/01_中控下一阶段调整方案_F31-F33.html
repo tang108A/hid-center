@@ -1,0 +1,113 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HID 中控交接与下一阶段施工方案</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:15px}body{margin:0;background:#f1f5f7;color:#203449;font:16px/1.8 'Microsoft YaHei UI','Microsoft YaHei',sans-serif}main{max-width:1130px;padding:30px 28px 80px;margin:auto}header{padding:38px 40px;background:#0e283e;border-top:5px solid #1ab59e;border-radius:14px;color:#fff}header p{margin:.7rem 0 0;color:#d2e9f0;max-width:890px}small{font-size:13px;letter-spacing:1px;color:#78e2cf;font-weight:700}h1{font-size:clamp(23px,3.1vw,34px);margin:.45em 0 .2em;line-height:1.4}nav{display:flex;flex-wrap:wrap;gap:6px 16px;padding:18px 4px}a{font-size:14px;color:#065f65;text-decoration:underline;text-underline-offset:4px}section{background:#fff;border-radius:12px;margin:0 0 20px;padding:27px 34px;border:1px solid #dce5e9}h2{font-size:22px;line-height:1.45;margin:0 0 18px;color:#143750}h3{color:#046962;font-size:18px;margin:24px 0 7px}strong{color:#006964}p{margin:10px 0}table{border-collapse:separate;border-spacing:0;width:100%;font-size:15px;line-height:1.75}th,td{padding:12px 14px;border-bottom:1px solid #dce5e9;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#18415c;color:white;vertical-align:middle}td:first-child{font-weight:650;color:#143750;width:19%}tr:nth-child(even){background:#f3f8f9}div{overflow-x:auto;margin:16px 0}.num td:not(:first-child),.num th:not(:first-child){text-align:right;white-space:nowrap}.num tr:last-child{background:#e0f3ed;font-weight:bold}.num td:first-child{width:22%}footer{font-size:13px;color:#577080;text-align:center}.navtop{display:block;margin-top:12px;font-size:13px}ul,ol{padding-left:1.55em}li{padding-left:5px;margin:7px 0}@media(max-width:720px){main{padding:10px}section,header{padding:20px 16px}table{min-width:630px}body{font-size:15px}}@media print{body{background:white;color:black;font-size:10.5pt}main{padding:0}nav,.navtop,footer{display:none}section,header{padding:0;margin:0 0 14pt;border:none;background:none;color:#13354a}header p,small{color:#234}table{font-size:9pt}th{background:#ddeaf0;color:black}td,th{padding:5pt}tr{break-inside:avoid}h2,h3{break-after:avoid}div{overflow:visible}}</style></head><body><main id="top"><header><small>HID　 /　 给中控开发　·　施工与验收　 /　 2026.12.22</small><h1>HID 中控交接与下一阶段施工方案</h1><p>交接基线为 2026 年 12 月 22 日的 F30 内容工厂和 W30 微信。以下 F31 至 F33 是建议排期，尚未实施。优先让三条路线从同一入口稳定生产、记录真实结果，保留一屏十步和节点弹框。</p></header><nav><a href="#s1">01　师傅拿到包先做什么</a><a href="#s2">02　基线与证据</a><a href="#s3">03　十步链路与代码位置</a><a href="#s4">04　F31 优先解决生成不一致</a><a href="#s5">05　F32 合成和分镜</a><a href="#s6">06　F33 三条路线和真机回执</a><a href="#s7">07　微信 W30 单独维护</a><a href="#s8">08　交付、回滚和责任</a></nav>
+<section id="s1"><h2>01　师傅拿到包先做什么</h2>
+<ol>
+<li>在 Windows 本地短路径解压整个 ZIP，先读根目录的《00_先读我》。保存一份未修改原包，另建开发副本。未提供客户库、密钥或设备授权，空机只做读码与离线测试。</li>
+<li>用根目录的 verify.py 核对原始清单，再在无库副本运行 --test。记录实际结果。进入「交接资料 / F30样片」打开验收页，先比较 04 双人无对白、03 单人配音、18 双人接话。</li>
+<li>第一张工单先复现同一 BGO 需求在模型候选、本地备用、自动换稿三条路径上的字段差异。提交前后对照、测试和降级日志。暂不扩角色，不改微信或总闸。</li>
+<li>按本文完成 F31，再推进 F32 与 F33。每一版交付独立差异、版本清单、复测结果、失败样例与回退办法。未经新授权不操作账号或真机。</li>
+</ol>
+<p><strong>用户操作目标</strong>　只选「抖音 BGO」「商务 KTV」「小红书」之一。程序自动完成选稿、配料、检查、合成和授权范围内的发布与核验。平时不加人工审核关卡，异常才提示处理。该目标尚未通过无人值守验收。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s2"><h2>02　基线与证据</h2>
+<div><table class=""><thead><tr><th>范围</th><th>本次可复核的依据</th><th>边界和未解决项</th></tr></thead><tbody>
+<tr><td>程序</td><td>原路径 D:\HID中控。U2-manifest.json 内 frontend_revision、line_revision、bgo_revision 均为 20261222-F30，wechat_revision 为 20261222-W30。清单内 2,286 个程序文件</td><td>version 仍为 20261219-U3.9-F22.2。package_date 和 U3 旧说明早于本次功能，以分项修订号、代码和验收记录判定</td></tr>
+<tr><td>现场检查</td><td>12 月 22 日 08:42 左右，原机 U2-launch.py --check 返回 0。8787 首页及 hid-flow17.js、app.js、hid-wechat-addons.js、hid-social.js 与交接快照一致。8788 健康接口返回 W30</td><td>仅是当时的服务状态。未重新提交、开闸、发送消息或更换手机端</td></tr>
+<tr><td>离线回归</td><td>交接副本重跑 Python 97 项、F29 Python 6 项、Node 16 项，共 119 项通过。见交接资料内回归记录</td><td>包含连接资源和弃用提示，建议另修。未包含 W30 真机验证、在线模型调用或三平台重新发稿</td></tr>
+<tr><td>F30 生产</td><td>21 条七类剧本，18 条走过隔离建单至自动检查，未重复。9 条实际渲染，三种组合各 3 条，抽查 42 帧与 17 段声音</td><td>3 条群像停用。9 条仅为本地输出。尚未对 18 条全部合成，也未验证 F30 样片线上发布</td></tr>
+<tr><td>AI</td><td>历史记录曾有文案、分镜、质检三个角色调用成功。最近三条 F29 私测稿有登录验证提示，走本地备用</td><td>目前实时可用性待复测。F25 视觉和听音检查是单独能力，不能折算成三路模型在线</td></tr>
+<tr><td>真机</td><td>历史 F29 三条路线各有私密核验记录，过程中有干预或补核</td><td>不代表当前版本连续无人值守成功。历史授权、示例人物标记和旧票据均不可沿用</td></tr>
+<tr><td>交接范围</td><td>含 EXE、Python 扩展代码、前端静态文件、运行时、依赖、FFmpeg、F25 模型资源、测试与样片</td><td>已有 U3 的程序恢复包。无主 EXE 的完整构建工程、安卓工程、生产库、原始素材库、授权文件或登录信息。涉及 EXE 或手机协议改动时另向原开发者取对应源码</td></tr>
+</tbody></table></div>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s3"><h2>03　十步链路与代码位置</h2>
+<p>后端文件在 HID中控 / _internal / extensions，界面在 _internal / static。先搜函数名再改。建议保持 01—10 顺序，02 和 03 由一次选择自动写入，主页面不再让人重复选。</p>
+<div><table class=""><thead><tr><th>节点</th><th>现有入口</th><th>实施与验收要求</th></tr></thead><tbody>
+<tr><td>01 任务</td><td>hid-flow17.js、line_api.py 的 create</td><td>同一 token 重放只认同一任务。并行重复点击也须只有一份成品和一次可提交记录。自动任务一次一条</td></tr>
+<tr><td>02 平台</td><td>route_input、auto_execute</td><td>限定 dy 或 xhs。重跑不允许悄悄改平台</td></tr>
+<tr><td>03 业务与选图</td><td>line_api.py、line_xhs27.py、photos27.json</td><td>dy 只走 BGO 或商务KTV，xhs 独立。选图与描述绑定指纹，换图需重算文案和标记</td></tr>
+<tr><td>04 文案</td><td>line_bgo30.py、bgo30_seeds.json、line_agents.py、line_ai.py</td><td>展示原始来源、类型、语气、情绪、正文和话题。保留旧稿，换稿重建下游</td></tr>
+<tr><td>05 分镜</td><td>line_script26.py 的 plan、timeline，line_maker.py</td><td>区分登场、发声、动作与音效归属。未发声角色不配音</td></tr>
+<tr><td>06 素材</td><td>line_match27.py、line_assets.py、bgo30_cast.json、line_audio.py</td><td>先验用途与授权，再看角色、情绪、时长和画面。弹框显示命中或排除原因</td></tr>
+<tr><td>07 自动检查</td><td>line_api.py 的 machine_quality、line_agents.py</td><td>文案问题回 04，镜头时序回 05，素材不足回 06。重试有限，超限明确报错</td></tr>
+<tr><td>08 合成与验片</td><td>line_maker.py 的 render、verify_render，line_senses.py 的 inspect_result</td><td>记录成品指纹、实测时长、字幕安全区、关键帧与声音。合成异常只重做受影响部分，旧凭证随版本失效</td></tr>
+<tr><td>09 预检与执行</td><td>line_preflight.py、line_dispatch29.py、line_accept27.py、xhs_executor.py</td><td>干跑只读。真机另核对设备、账号、范围、授权和冻结成品。下发前再校验，结果不明禁止重发</td></tr>
+<tr><td>10 发布回执</td><td>line_delivery26.py、line_dispatch29.py 的 recheck、hid-flow21-core.js</td><td>核对本人新作品、内容和可见性并保存独立证据。仅有提交动作、截图或本地文件均不算发布成功</td></tr>
+</tbody></table></div>
+<p><strong>容易误判的地方</strong>　line_api.auto_execute 的第 10 步会写 local_checked、dry_run、submitted=false 并停在 80%。真机路径另走 arm29 与 dispatch29。前端只在真实 live 回执为 verified、含 verification_id 且非 prepare_only 时才可计入发布完成。新增判断还应绑定同一版本、账号和目标平台。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s4"><h2>04　F31 优先解决生成不一致</h2>
+<h3>F31-01　三路 AI 逐项复核</h3>
+<ul>
+<li>从 line_ai.py 的 configs、runs 和 line_agent_api.py 核实三路角色配置，核对调用端是否实际消费返回值。需要登录时由账号持有人在原机完成，不传验证码、Cookie 或密钥。</li>
+<li>建议每条路线各跑两组独立测试。每组记录文案、分镜、质检各自的任务号、角色、模型、耗时、状态、失败原因和最终使用来源。若某路线设计为规则处理，明确标出并单列，不能计入模型成功。</li>
+<li>分别模拟登录失效、请求超时、空结果、结构错误。能回退才显示“本地备用”，无法生成就显示失败。不能将统一状态 ready 直接当成三个角色全部成功。</li>
+</ul>
+<h3>F31-02　统一 BGO 剧本入口</h3>
+<p>line_api.create 收到外部 candidate 时会先经 copy_agent 和 enrich。无候选时由 bgo30.options 选择剧本。当前两路不能保证得到相同的 story30。自动换稿还要查 regenerate_copy 和旧分镜缓存。</p>
+<div><table class=""><thead><tr><th>字段组</th><th>建议落地</th><th>失败样例</th></tr></thead><tbody>
+<tr><td>story30</td><td>保留 id、genre、tone、source、emotion、fx_actor、topics。区分角色来源和文案生成来源。只允许本板块使用</td><td>模型缺少情绪、角色来源不明，禁止默认补成真实动物</td></tr>
+<tr><td>direction</td><td>校验 actors、speech、actions、form 和角色关系，fx_actor 必须指向实际出场者</td><td>双人只给一句台词，不能双人复读。纯表情不能强加旁白</td></tr>
+<tr><td>版本与来源</td><td>以任务和内容修订号绑定文案、镜头、素材、成片、校验与回执。模型来源、备用原因另存</td><td>换稿后旧包、旧音轨和旧回执不能复用。历史成品可查看</td></tr>
+<tr><td>跨路线</td><td>商务 KTV 使用独立题材。小红书独立照片与标记。保留 F26 旧任务只读兼容</td><td>三条路线交叉读取模板或账号时停止</td></tr>
+</tbody></table></div>
+<p><strong>验收建议</strong>　18 条可用种子全部再跑到 08，每条都有验片报告。三种来源各覆盖无声单人、配音单人和双人，共 9 个对照场景。再覆盖重复 token、缺字段、非法角色、旧稿回读、自动换稿、三人误入六类反例。3 条群像保持禁用。</p>
+<h3>F31-03　素材缺口表</h3>
+<ul>
+<li>已登记 25 张 BGO、7 张商务 KTV、19 张小红书底图及 149 条绿幕。绿幕 7 条拦截、11 条待复核、131 条初筛，其中 78 条真实动物可参加初选。其余 53 条先复看，不能按 131 条都可用估算。</li>
+<li>先按角色来源、动作、情绪、可用起止秒、裁切边、干净背景和绑定指纹列出缺口。优先核查转头、停顿、委屈、得意、陪笑转放空。只有短素材时改镜头或缩短剧本，禁止循环凑长度。</li>
+<li>原有 2,984 条抖音授权音频中，111 条入自动池，含 102 条反应音和 9 条叫声。1,462 条待复核，1,411 条拦截。音乐与音效分库，不能跨用抖音与小红书授权。</li>
+<li>后续确需补绿幕时，先定剩余压缩包的去重文件总数和候选清单。建议首轮不超该清单的 30%，按缺口解压到隔离区。新文件先核授权与用途，再入自动池。此次没有新增解压。</li>
+</ul>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s5"><h2>05　F32 合成和分镜</h2>
+<div><table class=""><thead><tr><th>工单</th><th>实现建议</th><th>建议验收</th></tr></thead><tbody>
+<tr><td>F32-01 动态时长</td><td>先生成语音，测得每段实际秒数，再回填分镜与字幕。分清反应音、环境音乐和角色对白。原绿幕默认静音</td><td>短句、长独白、双人接话各 3 条。无截音、无串角色、无重叠对白。无声表情片 0 条 TTS</td></tr>
+<tr><td>F32-02 多镜头</td><td>在旧双段结构之外给每镜增加起止、出场角色、发声者、动作主角、景别、音效点。先做双人同框转单人再切回</td><td>覆盖附件 V1、V3、V6 三种结构。回放可辨关系、反应和结尾。每次切换核对前后关键帧</td></tr>
+<tr><td>F32-03 画面</td><td>保留现有 540×960 设计基准，按输出分辨率换算字幕位置。检测人物遮挡、绿边、左右裁切、顶栏和右侧互动区</td><td>至少检查首帧、每镜中段、切点两侧和末帧。两种竖屏尺寸复测。严重遮挡换素材重做</td></tr>
+<tr><td>F32-04 群像</td><td>最后单独实现三角色短标签、顺序出场与视线关系。不要直接将横屏六人挤到竖屏</td><td>3 条群像逐条出内部样片。标签、动作、音效归属任一错误就保持关闭</td></tr>
+</tbody></table></div>
+<p>参考「交接资料 / 样本结构与种子改写」的六段视频、截图归类和十条样例分析。只参考表演节奏和结构，不把参考原片及原声自动加入素材池。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s6"><h2>06　F33 三条路线和真机回执</h2>
+<div><table class=""><thead><tr><th>路线</th><th>独立要求</th><th>先做的负测</th></tr></thead><tbody>
+<tr><td>抖音 BGO</td><td>封面、视频、标题和建议话题分别核对。禁用引导评论和联系方式，话题最终写入需按发布页回读</td><td>成片指纹改变、标题不一致、上传中断、账号不符</td></tr>
+<tr><td>商务 KTV</td><td>保持独立种子和底图。建议首批 6 条覆盖排练、候场、收工三个场景，每类两条</td><td>故意传入 BGO 的素材或标签，确认不会混用</td></tr>
+<tr><td>小红书</td><td>优先真实图片。实况图另验资源配对和应用识别。正文描述人物、动作、背景，去首尾空白 50—70 字，话题另列</td><td>照片换图、人物未绑定、标记不全、工具栏需左滑、实况图变静态</td></tr>
+</tbody></table></div>
+<h3>小红书发布细则</h3>
+<ul>
+<li>两个原生标记按「身高165」「兴趣 高尔夫」格式，身高 165—175，两项均无标点。正式资料须与图片人物对应。示例标记仅适用另行批准的测试，不写入真实人物档案。</li>
+<li>先识别底部的标记入口，不可见时在工具栏内有限次左滑并重新识别。每次完成回读一个标签，再核对两个标记都存在且不重叠。失败时保留错误步骤，避免盲点或把标签写进正文。</li>
+<li>话题备选为 #深圳福田旅游、#深圳地陪、#广州旅游、#广州地陪、#深圳南山游玩。按真实地点选用，分别回读正文、话题、图片和可见范围。</li>
+</ul>
+<h3>提交与结果必须拆开记录</h3>
+<ol>
+<li>保留现有 arm、start、worker、restore 的任务互斥和恢复逻辑。先做仿真。原有 F29 临时票据仅对应 1 号机准备或私密测试。长期自动模式要另建按账号、平台、可见性、有效期和数量限制的授权，默认关闭。</li>
+<li>提交前冻结任务、版本、平台、账号、可见性及媒体指纹。建议用唯一约束和事务记录提交意图，重启检查未决项。已点击、超时、断线或动作不明一律只走 recheck，不把 retry 当作查结果。</li>
+<li>用本人主页中新作品详情、时间、标题或正文锚点、媒体特征、可见性相互核对。两次采集保留时间与来源，重复截图不能单独证明新作品。未知状态展示“待核验”，不转绿、不补发。</li>
+<li>每次结束检查平台和设备恢复。失败时单独显示恢复异常，保留已提交状态。原有微信任务 #412 不得删除、重排或自动重放，有冲突时停止接管并报告。</li>
+</ol>
+<p><strong>建议真机门槛</strong>　先通过三路线模拟、断网、重复点击、重启、错账号、旧回执、恢复失败等反例。另获授权后先准备，再按批准数量做私密样本。三条路线分别记录无人干预成功、人工介入、待核验和失败次数。建议每条连续 3 次无人干预且零重复才进入下一轮评估。此处不授权任何实际发送或公开发布。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s7"><h2>07　微信 W30 单独维护</h2>
+<div><table class=""><thead><tr><th>已落地的行为</th><th>仍要核实</th><th>改动位置</th></tr></thead><tbody>
+<tr><td>新老好友仅在私信去空白后精确命中 8877进群 才分流，现有策略为 2 号机等待 10 分钟，处理对方发来的邀请卡</td><td>账号和联系人名去重仍有同名、改名风险。已进群、已在群、结果不明均阻止重复点击。后续需稳定联系人标识和历史人工记录</td><td>wechat_flow30.py、wechat_addons.py</td></tr>
+<tr><td>新好友开场白已移除独立派发，按好友通过结果、会话身份、静默和去重校验触发</td><td>在测试联系人上验证通过后只开场一次、未通过不发、暂停期间旧申请不补发。普通接待仍受接待开关约束</td><td>wechat_flow30.py、u2_verify.py、hid-wechat-addons.js</td></tr>
+<tr><td>已登记屏蔽或免打扰的联系人仅留存，不积压待回复</td><td>手机端 1.6.4 缺完整同步，双帧识别依赖可见设置页，无法保证后台变更全部识别。真机需另测开关、同名和解除</td><td>wechat_mute.py、wechat_flow30.py、w30_regression.py</td></tr>
+</tbody></table></div>
+<p><strong>本轮保持 W30</strong>　内容工厂改造不要顺带改微信接待、清队列或更改平台总闸。浏览器关闭后后台驻留的问题按原要求暂缓。历史测试不等于实际对客验证。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s8"><h2>08　交付、回滚和责任</h2>
+<div><table class=""><thead><tr><th>负责人</th><th>下一次应交回的文件</th><th>通过条件</th></tr></thead><tbody>
+<tr><td>中控开发</td><td>基于本包的差异文件、改前改后清单、变更日志、测试日志、失败用例、数据迁移与回退脚本</td><td>说明是否改库、影响哪些模块，原 119 项逐项复测并列新增用例。更新清单哈希，不能关闭启动校验</td></tr>
+<tr><td>素材与内容人员</td><td>缺口表、授权指纹表、动作片段表、候选剧本和样片索引</td><td>每条素材可追溯到用途、平台和授权依据。无授权资料不进入正式池</td></tr>
+<tr><td>现场负责人</td><td>账号重新验证、设备可用时段和授权范围、恢复检查记录</td><td>仅在原机办理。严禁在交接文件附密钥、客户信息和私聊截图</td></tr>
+</tbody></table></div>
+<h3>上线顺序</h3>
+<ol>
+<li>从同一基线开发。保存原清单，先用隔离测试库演练。代码变动后在开发副本执行 --test，新包单独更新哈希及修订号。verify.py 的默认校验只识别本次原版。</li>
+<li>现场确认没有正在执行的任务，记录开关与队列，停服务后备份整个运行目录和关联数据。安装时保留原 data、授权、密钥及外部素材路径。数据库结构发生改变必须提供迁移和回滚演练。</li>
+<li>复查 8787 静态资源、8788 健康接口和 U2-launch.py --check。验证三选一、每个弹框、异常定位及暂停状态。绿色表示正在通过或已通过，红色表示受阻，未运行保持中性。只在弹框展示具体原因和证据。</li>
+<li>若校验失败、出现重复提交、回执串稿或误触微信，立即暂停并保留日志。停止新进程，回退匹配的程序与迁移，先对账新产生的记录，禁止旧库直接覆盖新增业务。核对平台状态和未决提交后再恢复。</li>
+</ol>
+<a class="navtop" href="#top">返回目录 ↑</a></section><footer>HID　 /　 本地核查　 /　 2026.12.22</footer></main></body></html>

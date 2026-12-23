@@ -48,10 +48,11 @@ def scope_input(v):
 def preview_context(v, candidate):
     board, platform = scope_input(v)
     length, split = v.get("length", 5.5), v.get("split", 2.3)
+    if candidate.get('direction'):length,split=candidate['direction']['seconds'],candidate['direction']['split']
     with closing(readonly()) as c:
         bases, layers = fixed_preview(c, board, platform, candidate, float(length), float(split), str(v.get("base_sha", "")))
         flags = review.flag_map(records(c.execute("select info from assets")))
-    labels = v.get("tags") if isinstance(v.get("tags"), list) else ["身高 165 测试", "爱好 徒步"]
+    labels = v.get("tags") if isinstance(v.get("tags"), list) else ["身高165", "兴趣 徒步"]
     task = {"board": board, "platform": platform, "copy": candidate, "layers": layers,
             "tags": labels if platform == "xhs" else [], "visual_flags": flags}
     return board, platform, bases, layers, flags, task
@@ -97,14 +98,19 @@ def fixed_preview(c, board, platform, copy, length, split, base_sha=""):
         specs = [("我", copy["action"], 0, length, "左", split)] if dual else [("", copy["action"], split, length - split, "中央", None)]
         if dual:
             specs.append(("姐妹", copy["partner_action"], split, length - split, "右", None))
+        if copy.get('direction'):
+            import line_script26 as director
+            specs=list(director.specs(dict(script=copy['direction'],copy=copy,length=length)))
         used = {x["sha"] for x in bases[:1]}
         for label, emotion, at, available, side, audio_seconds in specs:
             options = fixed.candidates(c, "绿幕", emotion, copy["mood"])
-            green = next((x for x in options if x.get("audio") and x["sha"] not in used and
+            green = next((x for x in options if x.get("audio") and x["sha"] not in used and (not copy.get("direction") or (x.get("duration",0)>=available+.40 and director.foreground(x))) and
                           min(x.get("duration") or 0, available) >= (max(2.8, split + .5) if label == "我" else .8)), None)
             if green:
                 duration = min(green.get("duration") or 0, available) if label == "我" else min(green.get("duration") or 0, available, 3)
                 layer = fixed.putlayer(green, "绿幕", at, duration, 310, side, 100, True, label, size="中", audio_seconds=audio_seconds)
+                if copy.get("direction"):
+                    layer.update(volume=0,seconds=available,source_seconds=available,audio_seconds=available)
                 layer.update(kind=green["kind"], checked=green.get("checked", False), quality=review.effective(green)["quality"])
                 layers.append(layer);used.add(green["sha"])
     return bases, layers
@@ -139,6 +145,8 @@ def shadow(v: dict):
         candidate = next((x for x in options if key and str(x.get("key")) == key), options[0] if options else None)
     candidate, filled = legacy_candidate(candidate, bool(v.get("legacy_compat", False)))
     copy_result = agents.copy_agent(board, platform, candidate)
+    plan=(copy_result.get('copy') or {}).get('direction')
+    if plan:length,split=plan['seconds'],plan['split']
     storyboard = agents.storyboard_agent(board, platform, candidate, length, split)
     compatibility = {"legacy_defaults": filled, "task_writes": 0}
     if not copy_result["approved"] or not storyboard["approved"]:
@@ -164,6 +172,8 @@ def model_shadow(v: dict):
     candidate = v.get("candidate")
     length, split = v.get("length", 5.5), v.get("split", 2.3)
     copy_result = agents.copy_agent(board, platform, candidate)
+    plan=(copy_result.get('copy') or {}).get('direction')
+    if plan:length,split=plan['seconds'],plan['split']
     copy_result["mode"], copy_result["external_model"] = "model_shadow", True
     storyboard = agents.model_storyboard_agent(board, platform, candidate, v.get("storyboard"), length, split)
     if not copy_result["approved"]:

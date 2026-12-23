@@ -1,0 +1,593 @@
+[
+ {
+  "id": "BGO30-01",
+  "genre": "反讽隐忍",
+  "style": "反讽",
+  "title": "排练又说只剩最后一遍",
+  "lines": [
+   "嘴上说好",
+   "腿在申请年假"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   2
+  ],
+  "speech": "反应",
+  "emotion": "陪笑转放空",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "咱们说的最后一遍，可能是按小时算的",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "表情管理"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-02",
+  "genre": "闺蜜互动",
+  "style": "搭档接话",
+  "title": "搭档问我刚才跳得齐不齐",
+  "lines": [
+   "这次齐了吗",
+   "错得一模一样"
+  ],
+  "actors": [
+   "队员",
+   "搭档"
+  ],
+  "emotions": [
+   2,
+   0
+  ],
+  "speech": "拟人",
+  "emotion": "疑惑转憋笑",
+  "source": "真实动物",
+  "fx_actor": 1,
+  "caption": "有种默契叫连失误都不用提前商量",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "搭档默契"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-03",
+  "genre": "摆烂认命",
+  "style": "自嘲",
+  "title": "练了一晚翻开手机录像",
+  "lines": [
+   "动作一个没漏",
+   "镜头全程对着天花板"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   1
+  ],
+  "speech": "拟人",
+  "emotion": "期待转委屈",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "动作记住了，忘了看看镜头朝哪儿",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "下班日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-04",
+  "genre": "八卦偷听",
+  "style": "装作不在意",
+  "title": "听见隔壁在说谁先下班",
+  "lines": [
+   "刚才还犯困",
+   "现在耳朵上班"
+  ],
+  "actors": [
+   "队员",
+   "搭档"
+  ],
+  "emotions": [
+   2,
+   0
+  ],
+  "speech": "反应",
+  "emotion": "发呆转好奇",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "我对排班消息的反应从来不慢",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "吃瓜现场"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-05",
+  "genre": "直吐嫌弃",
+  "style": "直吐",
+  "title": "刚收完道具又听见前奏",
+  "lines": [
+   "箱子才合上",
+   "我也想躲进去"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   1
+  ],
+  "speech": "反应",
+  "emotion": "疲惫转委屈",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "最了解我的可能是这个道具箱",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "上班吐槽"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-06",
+  "genre": "当面回怼",
+  "style": "反问",
+  "title": "领舞又说动作再大一点",
+  "lines": [
+   "这样够吗",
+   "地板都在数拍"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   3
+  ],
+  "speech": "拟人",
+  "emotion": "认真转得意",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "听说要放开跳，我连鞋带都重新系了",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "排练日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-07",
+  "genre": "反讽隐忍",
+  "style": "反讽",
+  "title": "收工前队长问我还能跳吗",
+  "lines": [
+   "我说当然可以",
+   "笑容先替我撑一会儿"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   0
+  ],
+  "speech": "拟人",
+  "emotion": "疲惫转强笑",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "表情管理比最后一支舞还费劲",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "表情管理"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-08",
+  "genre": "闺蜜互动",
+  "style": "搭档接话",
+  "title": "我俩说好排练要互相提醒",
+  "lines": [
+   "你怎么没喊我",
+   "我也走反了"
+  ],
+  "actors": [
+   "新人",
+   "搭档"
+  ],
+  "emotions": [
+   0,
+   2
+  ],
+  "speech": "拟人",
+  "emotion": "憋笑转错愕",
+  "source": "真实动物",
+  "fx_actor": 1,
+  "caption": "谁也别拆穿谁，回去再练一遍",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "搭档默契"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-09",
+  "genre": "摆烂认命",
+  "style": "自嘲",
+  "title": "下班等电梯又听见舞曲",
+  "lines": [
+   "人已经收工",
+   "脚还想加班"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   3
+  ],
+  "speech": "反应",
+  "emotion": "疲惫转起劲",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "电梯只下一层，脚底下又走了八拍",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "下班日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-10",
+  "genre": "八卦偷听",
+  "style": "装作不在意",
+  "title": "队长压低声音聊明天的排班",
+  "lines": [
+   "我没在听",
+   "只是刚好站这儿"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   2
+  ],
+  "speech": "拟人",
+  "emotion": "淡定转疑惑",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "本来想走，听见明天两个字又停下了",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "吃瓜现场"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-11",
+  "genre": "直吐嫌弃",
+  "style": "直吐",
+  "title": "散场合影又说笑得自然点",
+  "lines": [
+   "脸还在值班",
+   "我想先下班了"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   0
+  ],
+  "speech": "反应",
+  "emotion": "疲惫转假笑",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "今晚最难保持的动作是嘴角上扬",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "上班吐槽"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-12",
+  "genre": "当面回怼",
+  "style": "反问",
+  "title": "开场倒数时又让我换位置",
+  "lines": [
+   "这次换哪边",
+   "问问地上的胶带"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   2
+  ],
+  "speech": "拟人",
+  "emotion": "无语转反问",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "地上的定位贴已经换了三个地方",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "排练日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-13",
+  "genre": "反讽隐忍",
+  "style": "反讽",
+  "title": "听见大家夸我排练特别勤快",
+  "lines": [
+   "哪有什么自律",
+   "我只是老忘动作"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   0
+  ],
+  "speech": "反应",
+  "emotion": "得意转心虚",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "练得多的原因一直没好意思讲",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "表情管理"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-14",
+  "genre": "闺蜜互动",
+  "style": "搭档接话",
+  "title": "搭档怕我第一次上台太紧张",
+  "lines": [
+   "手还在抖吗",
+   "正好跟着节拍"
+  ],
+  "actors": [
+   "搭档",
+   "新人"
+  ],
+  "emotions": [
+   2,
+   3
+  ],
+  "speech": "反应",
+  "emotion": "紧张转放松",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "有搭档在身边，紧张也能变成舞步",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "搭档默契"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-15",
+  "genre": "摆烂认命",
+  "style": "自嘲",
+  "title": "等到自己上场腿先睡着了",
+  "lines": [
+   "轮到我了",
+   "先叫醒左腿吧"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   2
+  ],
+  "speech": "反应",
+  "emotion": "期待转放空",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "别人等音乐，我在等腿恢复信号",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "下班日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-16",
+  "genre": "八卦偷听",
+  "style": "装作不在意",
+  "title": "休息时听到有人提我名字",
+  "lines": [
+   "刚刚叫我吗",
+   "是在念歌名"
+  ],
+  "actors": [
+   "队员",
+   "同事"
+  ],
+  "emotions": [
+   2,
+   0
+  ],
+  "speech": "拟人",
+  "emotion": "疑惑转憋笑",
+  "source": "真实动物",
+  "fx_actor": 1,
+  "caption": "名字和歌名撞了，差点提前上台",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "吃瓜现场"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-17",
+  "genre": "直吐嫌弃",
+  "style": "直吐",
+  "title": "录完舞蹈才发现没按开始",
+  "lines": [
+   "我再说一次",
+   "手机你要认真上班"
+  ],
+  "actors": [
+   "我"
+  ],
+  "emotions": [
+   1
+  ],
+  "speech": "拟人",
+  "emotion": "错愕转委屈",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "最安静的观众竟然一直没有录像",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "上班吐槽"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-18",
+  "genre": "当面回怼",
+  "style": "反问",
+  "title": "有人说数拍子有什么难的",
+  "lines": [
+   "你数一个八拍",
+   "我按你的来"
+  ],
+  "actors": [
+   "队员",
+   "搭档"
+  ],
+  "emotions": [
+   3,
+   2
+  ],
+  "speech": "拟人",
+  "emotion": "自信转疑惑",
+  "source": "真实动物",
+  "fx_actor": 0,
+  "caption": "一到自己数，八拍突然变长了",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "排练日常"
+  ],
+  "enabled": true
+ },
+ {
+  "id": "BGO30-19",
+  "genre": "群像盘点",
+  "style": "并列对照",
+  "title": "收工后最忙的三个人",
+  "lines": [
+   "还在找东西",
+   "还在数拍子"
+  ],
+  "actors": [
+   "找手机",
+   "找外套",
+   "练动作"
+  ],
+  "emotions": [
+   2,
+   2,
+   3
+  ],
+  "speech": "反应",
+  "emotion": "慌张转投入",
+  "source": "真实动物",
+  "fx_actor": 2,
+  "caption": "散场后大家各有各的节奏",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "打工人图鉴"
+  ],
+  "enabled": false
+ },
+ {
+  "id": "BGO30-20",
+  "genre": "群像盘点",
+  "style": "并列对照",
+  "title": "音乐停下后的三种反应",
+  "lines": [
+   "有人立刻休息",
+   "有人还没跳完"
+  ],
+  "actors": [
+   "放空",
+   "憋笑",
+   "加练"
+  ],
+  "emotions": [
+   2,
+   0,
+   3
+  ],
+  "speech": "反应",
+  "emotion": "放松转投入",
+  "source": "真实动物",
+  "fx_actor": 2,
+  "caption": "同一个结束动作，三种下班方式",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "打工人图鉴"
+  ],
+  "enabled": false
+ },
+ {
+  "id": "BGO30-21",
+  "genre": "群像盘点",
+  "style": "并列对照",
+  "title": "排练室镜子前的三个位置",
+  "lines": [
+   "有人看动作",
+   "有人只看表情"
+  ],
+  "actors": [
+   "盯动作",
+   "练笑容",
+   "看时间"
+  ],
+  "emotions": [
+   3,
+   0,
+   2
+  ],
+  "speech": "反应",
+  "emotion": "认真转放松",
+  "source": "真实动物",
+  "fx_actor": 2,
+  "caption": "镜子里的每个人都在忙自己的事",
+  "topics": [
+   "舞蹈日常",
+   "打工人日常",
+   "打工人图鉴"
+  ],
+  "enabled": false
+ }
+]

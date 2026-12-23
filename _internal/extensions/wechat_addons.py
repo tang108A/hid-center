@@ -441,7 +441,9 @@ def save_group_config(body: dict) -> dict:
         cfg["enabled"] = True
     elif body.get("enabled") is False:
         cfg["enabled"] = False
+    cfg["codes"]=["8877进群"]
     put_cfg("group_join", cfg)
+    w30.configure(APP_DB,cfg)
     return cfg
 
 
@@ -491,6 +493,10 @@ def dispatch_group_task(task: sqlite3.Row, cfg: dict) -> None:
                 (iso(datetime.now() + timedelta(minutes=1)), reason, iso(datetime.now()), task["id"]),
             )
         return
+    if not w30.group_ready(APP_DB,cfg,task,True):
+        with addon_db() as db:
+            db.execute("UPDATE group_tasks SET status='cancelled',last_error='无有效暗号、已处理、已静默或账号变化',updated_at=? WHERE id=?", (iso(datetime.now()),task["id"]))
+        return
     after = cfg.get("after_join") or {}
     payload = {
         "op": "wechat", "operation": "join_group_card", "contact": task["contact"],
@@ -517,7 +523,7 @@ def dispatch_group_task(task: sqlite3.Row, cfg: dict) -> None:
     except Exception as exc:
         with addon_db() as db:
             db.execute(
-                "UPDATE group_tasks SET status='paused',next_run_at=?,last_error=?,updated_at=? WHERE id=?",
+                "UPDATE group_tasks SET status='failed',next_run_at=?,last_error=?,updated_at=? WHERE id=?",
                 (iso(datetime.now() + timedelta(minutes=5)), str(exc)[:300], iso(datetime.now()), task["id"]),
             )
 
@@ -555,14 +561,14 @@ def poll_group_commands(cfg: dict) -> None:
                 with addon_db() as db:
                     db.execute(
                         "UPDATE group_tasks SET status='failed',last_error=?,updated_at=? WHERE id=?",
-                        ("指令超时未回执，已停住防止重复进群，请人工核对后再重试", iso(datetime.now()), task["id"]),
+                        ("指令超时未回执，已锁定，禁止重复点击", iso(datetime.now()), task["id"]),
                     )
             continue
         joined = int(task["joined"] or 0)
         already = int(task["already"] or 0)
         failed = int(task["failed"] or 0)
         streak = int(task["error_streak"] or 0)
-        task_status = "waiting"
+        task_status = "done"
         last_error = ""
         if status == "done":
             streak = 0
@@ -573,14 +579,13 @@ def poll_group_commands(cfg: dict) -> None:
             elif detail.startswith("no_more_cards"):
                 task_status = "done"
             else:
-                # 兼容旧手机端：done 且没有分类前缀，按已处理一张卡记录，但不虚增进群数。
-                last_error = detail[:200]
+                task_status = "failed"
+                last_error = "未确认进群，禁止再次点击 "+detail[:200]
         else:
             failed += 1
             streak += 1
             last_error = (detail or status)[:300]
-            if streak >= 3:
-                task_status = "failed"
+            task_status = "failed"
         today = datetime.now().date().isoformat()
         previous_day_count = int(task["day_count"] or 0) if task["day"] == today else 0
         day_count = previous_day_count + (1 if status == "done" and detail.startswith("joined:") else 0)
@@ -618,6 +623,8 @@ def dispatch_due_group_tasks(cfg: dict) -> None:
         if task["day"] != today:
             with addon_db() as db:
                 db.execute("UPDATE group_tasks SET day=?,day_count=0 WHERE id=?", (today, task["id"]))
+        with app_db() as db:
+            day_count=db.execute("SELECT count(*) FROM w30_groups WHERE device=? AND date(updated,'localtime')=? AND state='joined'",(task["device_id"],today)).fetchone()[0]
         if day_count >= int(cfg.get("daily_cap") or 10):
             nxt = now.replace(hour=0, minute=5, second=0) + timedelta(days=1)
             with addon_db() as db:
@@ -628,42 +635,15 @@ def dispatch_due_group_tasks(cfg: dict) -> None:
 
 
 def monitor_inbox(cfg: dict) -> None:
-    with addon_db() as db:
-        row = db.execute("SELECT value FROM meta WHERE key='last_inbox_id'").fetchone()
-        last = int(row[0]) if row else 0
-    with app_db() as main_db:
-        rows = main_db.execute(
-            "SELECT id,device_id,contact,text,kind FROM inbox_items WHERE id>? ORDER BY id LIMIT 200",
-            (last,),
-        ).fetchall()
-    if not rows:
-        return
-    allowed = set(int(x) for x in (cfg.get("devices") or []))
-    codes = {"".join(str(x).split()) for x in (cfg.get("codes") or [])}
-    manual = ops_api.is_manual()
-    for item in rows:
-        last = max(last, int(item["id"]))
-        # 人工期间只推进已读游标，不把旧暗号积压成恢复后的进群任务。
-        if manual:
-            continue
-        if not (cfg.get("enabled") and cfg.get("listen_codes")):
-            continue
-        if allowed and int(item["device_id"]) not in allowed:
-            continue
-        text = "".join(str(item["text"] or "").split())
-        if not text or text not in codes:
-            continue
-        ready, reason = device_ready(int(item["device_id"]))
-        with app_db() as main_db:
-            if main_db.execute("select 1 from hid_u2_review where inbox_id=?",(item["id"],)).fetchone():
-                ready,reason=False,"消息正在人工复核"
-        task_id = create_group_task(int(item["device_id"]), str(item["contact"] or ""), int(item["id"]), paused=not ready)
-        if not ready and task_id:
-            with addon_db() as db:
-                db.execute("UPDATE group_tasks SET last_error=? WHERE id=? AND status='paused'",(reason+"，请核对后手动恢复",task_id))
-        log.info("inbox %s created group task %s", item["id"], task_id)
-    with addon_db() as db:
-        db.execute("INSERT INTO meta(key,value) VALUES('last_inbox_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(last),))
+    active=wechat_active()
+    w30.group_events(APP_DB,cfg,create_group_task,active)
+    with app_db() as main:
+        muted=[(r[0],) for r in main.execute("SELECT task FROM w30_groups WHERE state='muted' AND task IS NOT NULL")]
+    if muted:
+        with addon_db() as db:
+            db.executemany("UPDATE group_tasks SET status='cancelled',last_error='联系人已静默',next_run_at='' WHERE id=? AND status IN ('waiting','paused')",muted)
+    w30.schedule(APP_DB,device_ready,active)
+    observer.tick(active)
 
 
 def tick() -> None:
@@ -690,9 +670,9 @@ def tick() -> None:
             put_cfg("campaign_schedule", cfg)
     gcfg = group_cfg()
     poll_group_commands(gcfg)
+    monitor_inbox(gcfg)
     if not manual and gcfg.get("enabled") and "group" in MAIN_CLIENT.sessions:
         dispatch_due_group_tasks(gcfg)
-    monitor_inbox(gcfg)
 
 
 TICK_LOCK = threading.Lock()
@@ -737,7 +717,8 @@ import profiles_api
 import publish_api
 import ops_api
 import content_auto_api
-import u2_verify,u2_review,wechat_mute
+import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30
+observer=w30.Observer(APP_DB)
 u2_verify.install(app,require_browser_admin,APP_DB)
 u2_review.install(app,require_browser_admin,APP_DB)
 wechat_mute.install(app,require_browser_admin,APP_DB)
@@ -804,7 +785,7 @@ async def http_error(_: Request, exc: HTTPException):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version":"20261219-U3.9-F22.2","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
+    return {"ok": True, "version":"20261219-U3.9-F22.2","wechat_revision":w30.VERSION,"features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
 
 
 @app.get("/api/admin/campaign-schedule")
@@ -863,20 +844,16 @@ def post_group(body: dict, request: Request):
 @app.post("/api/admin/group-join/tasks")
 def add_group_task(body: dict, request: Request):
     require_browser_admin(request)
-    ops_api.require_auto()
-    contact = str(body.get("contact") or "").strip()
-    if not contact:
-        raise HTTPException(400, "请填写来源联系人")
-    ids = []
-    for value in body.get("device_ids") or []:
-        try:
-            ids.append(int(value))
-        except Exception:
-            pass
-    if not ids:
-        raise HTTPException(400, "请选择设备")
-    created = [create_group_task(x, contact, None, paused=True) for x in sorted(set(ids))]
-    return {"ok": True, "created": created, "tasks": list_group_tasks()}
+    raise HTTPException(409,"只接收联系人本人新发的 8877进群，不再手工添加")
+
+
+@app.post("/api/admin/w30/gate")
+def w30_gate(request:Request):
+    require_browser_admin(request)
+    active=wechat_active()
+    if active and group_cfg().get("enabled"):
+        MAIN_CLIENT.authorize("group",request)
+    return {"version":w30.VERSION,"active":active}
 
 
 def task_action(task_id: int, action: str) -> dict:
@@ -887,11 +864,15 @@ def task_action(task_id: int, action: str) -> dict:
         if action == "delete":
             if row["command_id"]:
                 raise HTTPException(400, "指令执行中，不能删除")
+            if row["status"] not in ("done","cancelled","failed"):
+                raise HTTPException(409,"请先取消待执行任务")
             db.execute("DELETE FROM group_tasks WHERE id=?", (task_id,))
         else:
             values = {"status": action, "updated_at": iso(datetime.now())}
             if action == "waiting":
                 ops_api.require_auto()
+                if row["status"]!="paused" or not w30.group_ready(APP_DB,group_cfg(),row):
+                    raise HTTPException(409,"已处理或状态不明，禁止重复点击")
                 values.update({"next_run_at": iso(datetime.now() + timedelta(seconds=5)), "error_streak": 0, "last_error": ""})
                 if row["command_id"]:
                     raise HTTPException(400, "指令已下发，请等手机回执，不要重复启动")
@@ -938,7 +919,7 @@ def delete_group_task(task_id: int, request: Request):
 def startup() -> None:
     init_db()
     schedule_cfg()
-    group_cfg()
+    w30.install(APP_DB,group_cfg())
     publish_api.start_worker()
     content_auto_api.start_worker()
     resumed=line_api.resume_autos()

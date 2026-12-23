@@ -37,7 +37,7 @@ class AIRouterTests(unittest.TestCase):
             self.assertEqual(saved["copy"]["model"], "fixed-copy")
             self.assertEqual(ai.configs(db)["copy"]["fallback_model"], "backup-copy")
             self.assertEqual(ai.configs(db)["quality"]["max_retries"], 0)
-            self.assertEqual(ai.configs(db)["storyboard"]["prompt_version"], "storyboard.f20.v1")
+            self.assertEqual(ai.configs(db)["storyboard"]["prompt_version"], "storyboard.f26.v1")
 
     def test_invalid_provider_url_credentials_and_limits_are_rejected(self):
         with closing(database()) as db:

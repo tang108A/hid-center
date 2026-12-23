@@ -1,0 +1,119 @@
+{
+  "templates": [
+    {
+      "id": "T01",
+      "name": "悬念等待",
+      "structure": "准备完成→等待信号→留下下一拍",
+      "best_scenes": [
+        "开场前",
+        "舞台灯光"
+      ],
+      "required_difference": "等待对象或最后信号必须不同",
+      "avoid": "每条都用已经准备好了开头"
+    },
+    {
+      "id": "T02",
+      "name": "结果前置",
+      "structure": "先给有用结果→回看不起眼的准备动作",
+      "best_scenes": [
+        "交接班",
+        "开场前"
+      ],
+      "required_difference": "准备动作与结果形成明确因果",
+      "avoid": "结果与准备没有关联"
+    },
+    {
+      "id": "T03",
+      "name": "误会视角",
+      "structure": "先形成一个判断→第二画面证明看早了",
+      "best_scenes": [
+        "现场全景",
+        "静物细节"
+      ],
+      "required_difference": "两个视角或判断对象不同",
+      "avoid": "只替换夜场业务标签"
+    },
+    {
+      "id": "T04",
+      "name": "前后反转",
+      "structure": "平静铺垫→音乐/灯光/动作改变现场",
+      "best_scenes": [
+        "现场全景",
+        "舞台灯光"
+      ],
+      "required_difference": "反转触发点不同",
+      "avoid": "无触发点直接放反应素材"
+    },
+    {
+      "id": "T05",
+      "name": "轻吐槽",
+      "structure": "想做一件简单事→现场不断增加小阻碍",
+      "best_scenes": [
+        "舞台灯光",
+        "静物细节"
+      ],
+      "required_difference": "阻碍必须来自画面",
+      "avoid": "抱怨真实人员或编造工作事实"
+    },
+    {
+      "id": "T06",
+      "name": "松口气收尾",
+      "structure": "快节奏现场→动作放慢→留空白",
+      "best_scenes": [
+        "下班路上",
+        "交接班"
+      ],
+      "required_difference": "收尾动作或留白位置不同",
+      "avoid": "仍使用高强度反应音效"
+    },
+    {
+      "id": "T07",
+      "name": "群像反差",
+      "structure": "同一现场→不同人物/物件的不同反应",
+      "best_scenes": [
+        "现场全景"
+      ],
+      "required_difference": "至少两种可见反应形成对照",
+      "avoid": "推断人物身份或关系"
+    },
+    {
+      "id": "T08",
+      "name": "细节发现",
+      "structure": "全景扫过→推近一个容易忽略的细节",
+      "best_scenes": [
+        "静物细节",
+        "现场全景"
+      ],
+      "required_difference": "细节对象不同且确实可见",
+      "avoid": "文案描述画面不存在的东西"
+    },
+    {
+      "id": "T09",
+      "name": "节奏对照",
+      "structure": "远景快节奏→近景慢反应→两种速度并存",
+      "best_scenes": [
+        "现场全景",
+        "舞台灯光"
+      ],
+      "required_difference": "快慢主体或空间层次不同",
+      "avoid": "只加快剪辑而没有内容对照"
+    },
+    {
+      "id": "T10",
+      "name": "拍摄复盘",
+      "structure": "当时以为拍得好→回看发现重复或意外→形成下条规则",
+      "best_scenes": [
+        "现场全景",
+        "静物细节"
+      ],
+      "required_difference": "复盘问题和改进动作不同",
+      "avoid": "虚构播放、加微或平台结果"
+    }
+  ],
+  "test": {
+    "sample": "f3e8c2123ab740dba34e7a1f9114593e",
+    "package": "5731cbc5600e4d66830e06f8dd24a0ae",
+    "mid": 26,
+    "sha": "f7404fdb1574c39bb6b36e0a9e1a1d2bcda35b9b30c8d1c9206e37794c9ea76b"
+  }
+}

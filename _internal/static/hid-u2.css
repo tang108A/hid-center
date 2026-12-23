@@ -1,0 +1,13 @@
+.u2-proof,.u2-review{margin:14px 0;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.u2-proof summary,.u2-review summary{cursor:pointer;font-weight:650;color:var(--accent);font-size:14px}
+.u2-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.u2-record{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.u2-record p{margin:3px 0;white-space:pre-line}
+.u2-record>div:first-child{flex:1 1 260px;overflow-wrap:anywhere}
+.u2-proof .u2-record>span{flex:1 1 170px}
+.u2-fields{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.u2-fields label{display:flex;flex-direction:column;min-width:0;font-size:12px;gap:5px}
+.u2-fields select,.u2-fields input{width:100%;min-width:0}
+.u2-proof [role=status]{color:var(--accent);font-size:13px}
+.u2-review .u2-list{max-height:470px;overflow:auto;padding-right:6px}
+.u2-proof .u2-results{max-height:300px;overflow:auto}

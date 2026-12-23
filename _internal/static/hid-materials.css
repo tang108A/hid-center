@@ -1,0 +1,125 @@
+/* HID 素材库与微信群发素材：hm- 独立命名空间。 */
+.hm-old-entry { display: none !important; }
+.hm-mode-btn .hm-mode-dot { width: 7px; height: 7px; border-radius: 50%; background: #f0b35a; box-shadow: 0 0 10px rgba(240,179,90,.55); }
+.hm-shell, .hm-wx-library { color: var(--ink,#e8eef8); }
+.hm-shell { padding-bottom: 24px; }
+.hm-shell [hidden], .hm-wx-library [hidden], .hm-wx-selectbox [hidden] { display: none !important; }
+.hm-toolbar { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.hm-tabs { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; }
+.hm-tabs button, .hm-campaign-tabs button {
+  min-height: 34px; padding: 0 14px; border: 1px solid var(--line,rgba(148,163,184,.2)); border-radius: 9px;
+  background: var(--panel,rgba(15,23,42,.75)); color: var(--muted,#94a3b8); cursor: pointer;
+}
+.hm-tabs button.active, .hm-campaign-tabs button.active { border-color: rgba(96,165,250,.65); color: var(--ink,#eff6ff); background: rgba(37,99,235,.2); }
+.hm-toolbar > input, .hm-toolbar > select, .hm-wx-tools > input,
+.hm-text-grid input, .hm-text-grid select, .hm-text-grid textarea {
+  box-sizing: border-box; border: 1px solid var(--line,rgba(148,163,184,.22)); border-radius: 9px;
+  background: var(--input-bg,rgba(15,23,42,.85)); color: var(--ink,#e8eef8); outline: none;
+}
+.hm-toolbar > input { width: 210px; height: 34px; padding: 0 10px; }
+.hm-toolbar > select { width: 118px; height: 34px; padding: 0 7px; }
+.hm-location { margin: 0 2px 11px; color: var(--muted,#94a3b8); font-size: 12px; }
+.hm-upload { margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line,rgba(148,163,184,.2)); border-radius: 12px; background: var(--panel,rgba(15,23,42,.64)); }
+.hm-upload > summary { padding: 13px 0; cursor: pointer; color: var(--ink,#e8eef8); font-size: 13px; font-weight: 600; }
+.hm-upload[open] > summary { border-bottom: 1px solid var(--line,rgba(148,163,184,.14)); margin-bottom: 12px; }
+.hm-upload-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.hm-upload-head strong { display: block; font-size: 14px; }
+.hm-upload-head small { display: block; margin-top: 4px; color: var(--muted,#94a3b8); }
+.hm-upload-head .actions, .hm-wx-head .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.hm-drop { margin-top: 12px; padding: 16px; border: 1px dashed rgba(96,165,250,.48); border-radius: 10px; text-align: center; color: var(--muted,#94a3b8); background: rgba(30,41,59,.35); }
+.hm-drop.drag { color: #bfdbfe; border-color: #60a5fa; background: rgba(37,99,235,.16); }
+.hm-folder { margin: 8px 0 13px; color: var(--muted,#94a3b8); font-size: 11.5px; word-break: break-all; }
+.hm-status { min-height: 20px; margin: 7px 2px; color: #86efac; font-size: 12.5px; }
+.hm-error { color: #fca5a5 !important; }
+.hm-list { display: grid; grid-template-columns: repeat(4,minmax(190px,1fr)); gap: 12px; }
+.hm-card { min-width: 0; border: 1px solid var(--line,rgba(148,163,184,.2)); border-radius: 12px; background: var(--panel,rgba(15,23,42,.72)); }
+.hm-thumb { aspect-ratio: 4/3; overflow: hidden; border-radius: 11px 11px 0 0; background: rgba(2,6,23,.55); }
+.hm-thumb img, .hm-thumb video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.hm-note { box-sizing: border-box; height: 100%; padding: 15px; overflow: hidden; }
+.hm-note b { display: block; margin-bottom: 8px; color: #93c5fd; }
+.hm-note span { display: -webkit-box; overflow: hidden; color: var(--muted,#a8b6ca); font-size: 12px; line-height: 1.55; white-space: pre-wrap; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+.hm-card-body { padding: 11px; }
+.hm-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.hm-card-title b { min-width: 0; word-break: break-all; font-size: 13px; }
+.hm-card-title span { flex: none; color: #93c5fd; font-size: 11px; }
+.hm-card-meta { margin-top: 6px; color: var(--muted,#94a3b8); font-size: 11px; }
+.hm-card-actions { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.hm-card-actions > a { text-decoration: none; }
+.hm-more { position: relative; }
+.hm-more > summary { list-style: none; cursor: pointer; }
+.hm-more > summary::-webkit-details-marker { display: none; }
+.hm-more > div { position: absolute; z-index: 20; left: 0; top: calc(100% + 5px); display: grid; gap: 6px; min-width: 118px; padding: 8px; border: 1px solid var(--line,rgba(148,163,184,.25)); border-radius: 9px; background: #0f172a; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.hm-empty { grid-column: 1/-1; padding: 24px; text-align: center; color: var(--muted,#94a3b8); }
+
+/* 桌面图片以缩略图选择，已导入状态直接可见。 */
+.hm-modal { position: fixed; inset: 0; z-index: 1400; display: grid; place-items: center; }
+.hm-backdrop { position: absolute; inset: 0; background: rgba(2,6,23,.76); }
+.hm-dialog { position: relative; box-sizing: border-box; width: min(1040px,calc(100vw - 44px)); max-height: calc(100vh - 60px); overflow: auto; padding: 18px; border: 1px solid rgba(96,165,250,.32); border-radius: 14px; background: #0f172a; box-shadow: 0 24px 80px rgba(0,0,0,.48); }
+.hm-dialog-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.hm-dialog-head h2 { margin: 0; font-size: 18px; }
+.hm-dialog-head p { margin: 6px 0 0; color: #94a3b8; font-size: 12px; word-break: break-all; }
+.hm-dialog-tools { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 9px; color: #cbd5e1; font-size: 12.5px; }
+.hm-dialog-tools label { display: flex; align-items: center; gap: 7px; }
+.hm-desktop-list { display: grid; grid-template-columns: repeat(4,minmax(150px,1fr)); gap: 9px; max-height: 52vh; overflow: auto; padding: 9px; border: 1px solid rgba(148,163,184,.18); border-radius: 10px; }
+.hm-file-card { position: relative; display: grid; gap: 5px; min-width: 0; padding: 8px; border: 1px solid rgba(148,163,184,.17); border-radius: 9px; color: #dbe7f7; font-size: 11px; cursor: pointer; }
+.hm-file-card > input { position: absolute; z-index: 2; top: 13px; left: 13px; width: 18px; height: 18px; }
+.hm-file-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; background: rgba(2,6,23,.5); }
+.hm-file-card.disabled { opacity: .5; cursor: default; }
+.hm-file-card b { color: #86efac; font-weight: 500; }
+.hm-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-file-card small { color: #94a3b8; }
+.hm-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: #94a3b8; font-size: 12px; }
+
+/* 微信批量群发三个页签与视觉素材选择器。 */
+.hm-campaign-tabs { display: flex; gap: 7px; margin-bottom: 12px; }
+.hm-wx-library { padding: 16px; border: 1px solid var(--line,rgba(148,163,184,.2)); border-radius: 12px; background: var(--panel,rgba(15,23,42,.64)); }
+.hm-wx-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+.hm-wx-head h2 { margin: 0; font-size: 18px; }
+.hm-wx-head p { margin: 5px 0 0; color: var(--muted,#94a3b8); font-size: 12px; }
+.hm-wx-tools { display: flex; gap: 12px; align-items: center; margin: 14px 0 10px; }
+.hm-wx-tools > input { width: min(360px,100%); height: 35px; padding: 0 10px; }
+.hm-wx-tools > span { color: var(--muted,#94a3b8); font-size: 11px; word-break: break-all; }
+.hm-wx-text { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line,rgba(148,163,184,.16)); border-radius: 9px; }
+.hm-wx-text > summary { cursor: pointer; font-size: 12.5px; }
+.hm-text-grid { display: grid; grid-template-columns: minmax(180px,1fr) 170px; gap: 8px; margin-top: 11px; }
+.hm-text-grid input, .hm-text-grid select { height: 34px; padding: 0 10px; }
+.hm-text-grid textarea { grid-column: 1/-1; padding: 9px 10px; resize: vertical; }
+.hm-text-grid .btn { justify-self: start; }
+.hm-wx-grid { display: grid; gap: 9px; }
+.hm-wx-card { display: grid; grid-template-columns: 118px minmax(0,1fr); gap: 12px; padding: 10px; border: 1px solid var(--line,rgba(148,163,184,.18)); border-radius: 10px; background: rgba(15,23,42,.35); }
+.hm-wx-thumb { width: 118px; height: 92px; overflow: hidden; border-radius: 7px; background: rgba(2,6,23,.5); }
+.hm-wx-thumb img, .hm-wx-thumb video { width: 100%; height: 100%; object-fit: contain; }
+.hm-wx-thumb .hm-note { padding: 9px; }
+.hm-wx-thumb .hm-note span { -webkit-line-clamp: 3; font-size: 10px; }
+.hm-wx-info { min-width: 0; }
+.hm-wx-info > b { display: block; font-size: 13px; }
+.hm-wx-info > span { display: block; margin-top: 4px; color: var(--muted,#94a3b8); font-size: 11px; }
+.hm-wx-info > p { margin: 6px 0 0; color: var(--muted,#a8b6ca); font-size: 12px; white-space: pre-wrap; }
+.hm-wx-info .hm-card-actions { margin-top: 7px; }
+.hm-wx-selectbox { position: relative; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hm-wx-selectbox > span { color: var(--muted,#a8b6ca); font-size: 12px; }
+.hm-wx-picker { position: absolute; z-index: 40; top: calc(100% + 7px); left: 0; width: min(560px,80vw); max-height: 330px; overflow: auto; padding: 9px; border: 1px solid rgba(96,165,250,.32); border-radius: 10px; background: #0f172a; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+.hm-wx-picker > div { display: grid; grid-template-columns: repeat(2,minmax(150px,1fr)); gap: 7px; }
+.hm-wx-choice { display: grid; gap: 4px; padding: 10px; border: 1px solid rgba(148,163,184,.2); border-radius: 8px; background: rgba(30,41,59,.5); color: #dbe7f7; text-align: left; cursor: pointer; }
+.hm-wx-choice:hover { border-color: #60a5fa; }
+.hm-wx-choice b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.hm-wx-choice span { color: #94a3b8; font-size: 11px; }
+
+@media (max-width: 1400px) { .hm-list { grid-template-columns: repeat(3,minmax(190px,1fr)); } }
+@media (max-width: 1100px) {
+  .hm-list { grid-template-columns: repeat(2,minmax(190px,1fr)); }
+  .hm-desktop-list { grid-template-columns: repeat(3,minmax(140px,1fr)); }
+  .hm-toolbar { flex-wrap: wrap; }
+  .hm-tabs { flex-basis: 100%; }
+}
+@media (max-width: 760px) {
+  .hm-toolbar, .hm-upload-head, .hm-dialog-foot, .hm-wx-head, .hm-wx-tools { align-items: stretch; flex-direction: column; }
+  .hm-toolbar > input, .hm-toolbar > select { width: 100%; }
+  .hm-list, .hm-desktop-list { grid-template-columns: 1fr; }
+  .hm-text-grid { grid-template-columns: 1fr; }
+  .hm-text-grid textarea { grid-column: auto; }
+  .hm-wx-card { grid-template-columns: 88px minmax(0,1fr); }
+  .hm-wx-thumb { width: 88px; height: 88px; }
+  .hm-wx-picker { width: calc(100vw - 60px); }
+  .hm-wx-picker > div { grid-template-columns: 1fr; }
+}

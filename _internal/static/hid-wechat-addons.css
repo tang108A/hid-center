@@ -1,0 +1,27 @@
+/* 仅作用于 hid-wechat-addons.js 新增的两个页面。 */
+.wxa-panel { margin-bottom: 12px; }
+.wxa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.wxa-grid.wxa-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wxa-grid .field { min-width: 0; }
+.wxa-checks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; }
+.wxa-check { display: flex; align-items: center; gap: 7px; margin: 9px 0; color: var(--ink); font-size: 13px; }
+.wxa-check input { width: auto; margin: 0; }
+.wxa-safe { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--input-bg); }
+.wxa-actions { flex-wrap: wrap; gap: 8px; }
+.wxa-status { line-height: 1.8; padding-top: 8px; border-top: 1px solid var(--line); }
+.wxa-ok { color: var(--ok); }
+.wxa-bad { color: var(--bad); }
+.wxa-warning { padding: 8px 10px; border-left: 2px solid var(--line-strong); background: var(--input-bg); line-height: 1.65; }
+.wxa-empty { color: var(--muted); text-align: center; padding: 20px 8px; }
+.wxa-table-wrap { overflow-x: auto; }
+.wxa-table-wrap table { min-width: 920px; }
+.wxa-table-wrap td { vertical-align: top; }
+.wxa-row-actions { display: flex; flex-wrap: wrap; gap: 5px; min-width: 130px; }
+.wxa-coords { margin: 8px 0; color: var(--muted); }
+.wxa-coords summary { cursor: pointer; padding: 6px 0; }
+@media (max-width: 1180px) {
+  .wxa-grid.wxa-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .wxa-grid, .wxa-grid.wxa-four { grid-template-columns: minmax(0, 1fr); }
+}

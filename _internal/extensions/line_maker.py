@@ -113,14 +113,14 @@ def scripts(board,plat,wb):
 def xhs_scripts():
     """Independent Xiaohongshu copy; never reads Douyin business scripts."""
     rows = [
-        ('光线刚刚好', '窗边的光慢慢移过来', '把这一刻收进今天的图文里', '温和', '点头'),
-        ('今日留白', '给忙碌留一点空白', '也让画面保留自然的呼吸感', '放松', '等待'),
-        ('一页小记录', '翻到今天这一页', '记下一件平凡但值得保留的小事', '温和', '看手机'),
+        ('窗边的光线刚刚好', '窗边的光慢慢移过来', '把这一刻收进今天的图文里', '温和', '点头'),
+        ('给忙碌的一天留点空白', '给忙碌留一点空白', '也让画面保留自然的呼吸感', '放松', '等待'),
+        ('翻到今天这一页', '翻到今天这一页', '记下一件平凡但值得保留的小事', '温和', '看手机'),
         ('风经过的时候', '窗帘轻轻动了一下', '画面里多了一点柔软的动态', '放松', '点头'),
         ('今日份好心情', '先整理好自己的节奏', '再把喜欢的画面分享出来', '欢快', '跳舞'),
         ('生活里的小发现', '换个角度重新看了一遍', '原来细节也可以这么有趣', '好奇', '寻找'),
-        ('慢慢整理好', '把桌面和思绪一起收好', '最后留下一张干净的照片', '放松', '忙碌'),
-        ('今天的纪念', '没有复杂的情节和承诺', '只记录一个轻松自然的瞬间', '温和', '鼓掌'),
+        ('把桌面和心情一起收好', '把桌面和思绪一起收好', '最后留下一张干净的照片', '放松', '忙碌'),
+        ('留住今天这一刻', '没有复杂的情节和承诺', '只记录一个轻松自然的瞬间', '温和', '鼓掌'),
     ]
     return [enrich(dict(title=title, body=one + '，' + two + '。', parts=[one, two],
                         mood=mood, action=action, pace='短停再接', meme='生活切片',
@@ -130,6 +130,9 @@ def xhs_scripts():
 
 
 def timeline(t):
+    if t.get('script'):
+        from line_script26 import timeline as scripted
+        return scripted(t)
     z=t['copy'];sp=t.get('split',2.3);length=t.get('length',5.5)
     if not 4<=length<=7 or not .9<=sp<=length-.9:fail('片长应为 4 到 7 秒，分段点两侧至少留 0.9 秒')
     if z.get('dialogue')=='双人补刀':
@@ -188,19 +191,28 @@ def subject_bounds(data,side=96):
     left=max(0,left-pad_x);top=max(0,top-pad_y);right=min(side-1,right+pad_x);bottom=min(side-1,bottom+pad_y)
     return tuple(round(v,5) for v in (left/side,top/side,(right-left+1)/side,(bottom-top+1)/side))
 CROP_CACHE={}
-def green_subject_crop(path):
-    """Analyze three actual frames; rendering falls back to the full frame on any failure."""
+def roomy(frames,side):
+    """Widen the typical box to hold the movement, unless that would leave the character tiny."""
+    typical=subject_bounds(b''.join(frames),side)
+    boxes=[v for v in (subject_bounds(f,side) for f in frames) if v]
+    if not typical or not boxes:return typical
+    x=min(v[0] for v in boxes);y=min(v[1] for v in boxes)
+    w=max(v[0]+v[2] for v in boxes)-x;h=max(v[1]+v[3] for v in boxes)-y
+    return (round(x,5),round(y,5),round(w,5),round(h,5)) if w*h<=typical[2]*typical[3]*2.2 else typical
+def green_subject_crop(path,start=0,seconds=0):
+    """Analyze frames from the part actually used; rendering falls back to the full frame on any failure."""
     try:
-        st=path.stat();key=(str(path),st.st_size,st.st_mtime_ns)
+        st=path.stat();key=(str(path),st.st_size,st.st_mtime_ns,round(start,2),round(seconds,2))
         if key in CROP_CACHE:return CROP_CACHE[key]
         duration=float(probe(path).get('duration') or 0);side=96;frames=[]
-        for at in (0,max(0,duration*.5),max(0,duration-.08)):
+        last=max(start,min(duration,start+seconds if seconds else duration)-.08);count=9 if seconds else 3
+        for at in [start+(last-start)*i/(count-1) for i in range(count)]:
             run=subprocess.run([str(a.FF),'-nostdin','-hide_banner','-loglevel','error','-ss',f'{at:.3f}',
                                 '-i',str(path),'-frames:v','1','-vf',f'scale={side}:{side}',
                                 '-f','rawvideo','-pix_fmt','rgb24','-'],capture_output=True,timeout=15,
                                creationflags=subprocess.CREATE_NO_WINDOW)
             if run.returncode==0 and len(run.stdout)>=side*side*3:frames.append(run.stdout[:side*side*3])
-        result=subject_bounds(b''.join(frames),side) if frames else None
+        result=(roomy(frames,side) if seconds else subject_bounds(b''.join(frames),side)) if frames else None
         CROP_CACHE[key]=result
         return result
     except Exception:
@@ -249,28 +261,66 @@ def render(t,seq):
     folder.mkdir(parents=True)
     try:
         output=folder/'out.mp4'
+        scripted=bool(t.get('script'));overlap=.32 if scripted else 0
+        bgo30=scripted and bool(t['copy'].get('story30')) and t.get('board')=='BGO' and t['platform']=='dy'
+        spoken=[]
+        if scripted:
+            from line_script26 import synthesize,check,balance
+            check(t)
+            spoken=synthesize(t,folder)
+            gain=balance(t,spoken)
+        solo=None
+        if scripted:
+            from line_script26 import closeup
+            solo=closeup(t)
         args=['-loglevel','error'];fx=[];voices=[];v='main';draw=[];crops=[]
         for i,z in enumerate(t['layers']):
             suffix=Path(z['path']).suffix.lower()
             if suffix in ('.png','.webp','.jpg','.jpeg'):args+=['-loop',1,'-framerate',25]
             elif not i and suffix=='.gif':args+=['-ignore_loop',0,'-stream_loop','-1']
-            args+=['-ss',z['start'],'-t',z['seconds'],'-protocol_whitelist','file,pipe','-i',z['path']]
-            at=z['at'];until=end(t,z);role=z['role']
+            args+=['-ss',z['start'],'-t',round(z['seconds']+overlap,3),'-protocol_whitelist','file,pipe','-i',z['path']]
+            at=z['at'];until=round(end(t,z)+overlap,3);role=z['role']
             source_seconds=float(z.get('source_seconds',z['seconds']))
-            padding=green_padding(z) if role=='绿幕' else 0
+            padding=green_padding(z) if role=='绿幕' and not scripted else 0
             if not i:
                 fx+=['[0:v]setpts=PTS-STARTPTS,fps=25,format=yuv420p,scale=540:960:force_original_aspect_ratio=increase,crop=540:960,eq=saturation=0.96:brightness=-0.025,setsar=1[main]']
+                if solo:
+                    # The finished cut starts 0.32 s into this stream, because its tail is blended onto the head.
+                    window=f"between(t,{solo[0]+.32-.004:.3f},{solo[1]+.32-.024:.3f})"
+                    fx+=['[main]split=2[wide][near]','[near]scale=626:1114,crop=540:960:43:90,setsar=1[near2]',
+                         f"[wide][near2]overlay=0:0:enable='{window}'[stage]"];v='stage'
             else:
                 size=z.get('size','中') if role=='绿幕' else '中'
                 scale,max_height=GREEN_SIZES.get(size,GREEN_SIZES['中']) if role=='绿幕' else (z['width'],320)
+                if scripted:scale,max_height=(239,408) if t['script']['count']==2 else (350,490)
                 key=',chromakey=0x00FF00:0.22:0.08,despill=type=green' if z['green'] else ''
                 x='18' if z['side']=='左' else 'W-w-18' if z['side']=='右' else '(W-w)/2'
                 y='H-h-128' if role=='绿幕' else '112' if role!='转场' else '425'
-                bounds=green_subject_crop(Path(z['path'])) if role=='绿幕' else None;crops.append(bounds)
+                if bgo30 and role=='绿幕':
+                    # Leave the right-hand platform controls and bottom caption area clear.
+                    dual=t['script']['count']==2
+                    scale,max_height=(211,365) if dual else (344,420)
+                    x='18' if z['side']=='左' else 'W-w-76' if z['side']=='右' else '(W-w)/2-15'
+                    y='H-h-288'
+                bounds=(green_subject_crop(Path(z['path']),float(z['start']),z['seconds']+overlap) if t.get('shots') else green_subject_crop(Path(z['path']))) if role=='绿幕' else None;crops.append(bounds)
                 cut=f'crop=iw*{bounds[2]}:ih*{bounds[3]}:iw*{bounds[0]}:ih*{bounds[1]},' if bounds else ''
+                if role=='绿幕' and solo:
+                    # Same decoded clip in two framings: small in the shared shot, large in its own shot.
+                    big_w,big_h,big_y=(344,420,'H-h-288') if bgo30 else (350,490,'H-h-128')
+                    mine=z['label']==t['script']['actors'][1]
+                    fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}fps=25,split=2[raw{i}][far{i}]' if mine else f'[{i}:v]setpts=PTS-STARTPTS,{cut}fps=25[raw{i}]']
+                    looks=[('raw',scale,max_height,x,y,f"between(t,{at},{until})*not({window})")]
+                    if mine:looks.append(('far',big_w,big_h,'(W-w)/2-15' if bgo30 else '(W-w)/2',big_y,window))
+                    for tag,w,h,px,py,on in looks:
+                        n=f'{tag}{i}'
+                        fx+=[f'[{n}]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},eq=saturation=0.94:brightness=-0.02,split=2[fg{n}][sh{n}]',
+                             f'[sh{n}]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.22[shadow{n}]',
+                             f"[{v}][shadow{n}]overlay=({px})+4:({py})+6:enable='{on}':eof_action=pass:repeatlast=0[tmp{n}]",
+                             f"[tmp{n}][fg{n}]overlay={px}:{py}:enable='{on}':eof_action=pass:repeatlast=0[m{n}]"];v='m'+n
+                    continue
                 if role=='绿幕':
                     extend=f'tpad=stop_mode=clone:stop_duration={padding:.3f},' if padding else ''
-                    fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}{extend}fps=25,scale={scale}:{max_height}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},eq=saturation=0.94:brightness=-0.02,setpts=PTS+{at}/TB,split=2[fg{i}][sh{i}]',
+                    fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}{extend}fps=25,scale={scale}:{max_height}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},eq=saturation=0.94:brightness=-0.02,setpts=PTS+{at+(.32 if scripted and at else 0)}/TB,split=2[fg{i}][sh{i}]',
                          f'[sh{i}]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.22[shadow{i}]',
                          f"[{v}][shadow{i}]overlay=({x})+4:({y})+6:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[tmp{i}]",
                          f"[tmp{i}][fg{i}]overlay={x}:{y}:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[m{i}]"]
@@ -278,7 +328,7 @@ def render(t,seq):
                     fx+=[f'[{i}:v]setpts=PTS-STARTPTS,{cut}fps=25,scale={scale}:{max_height}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p{key},setpts=PTS+{at}/TB[r{i}]',
                         f"[{v}][r{i}]overlay={x}:{y}:enable='between(t,{at},{until})':eof_action=pass:repeatlast=0[m{i}]"]
                 v='m'+str(i)
-                if z['label']:
+                if z['label'] and not scripted:
                     (folder/f'actor{i}.txt').write_text(z['label'],'utf8')
                     pos='24' if z['side']=='左' else 'w-tw-24' if z['side']=='右' else '(w-tw)/2'
                     draw.append(f"drawtext=fontfile=font.ttf:textfile=actor{i}.txt:expansion=none:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=5:x={pos}:y=728:enable='between(t,{at},{until})'")
@@ -291,25 +341,57 @@ def render(t,seq):
             args+=['-ss',str(float(z.get('start',0))),'-t',str(seconds),'-protocol_whitelist','file,pipe','-i',z['path']]
             fx.append(f"[{j}:a:0]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,aresample=44100,asetpts=PTS-STARTPTS,atrim=duration={seconds},volume={float(z.get('volume',85))/100:.3f},afade=t=in:d=0.04,afade=t=out:st={max(.01,seconds-.06):.3f}:d=0.05,adelay={round(at*1000)}:all=1,apad,atrim=duration={t['length']}[fx{j}]")
             voices.append(f'[fx{j}]')
+        for idx,voice in enumerate(spoken,start=len(t['layers'])+len(t.get('sound_effects',[]))):
+            args+=['-protocol_whitelist','file,pipe','-i',voice['file']]
+            pitch=voice['pitch'];speed=voice['tempo']/pitch
+            fx.append(f"[{idx}:a:0]aresample=44100,asetrate={round(44100*pitch)},aresample=44100,atempo={speed:.5f},aformat=sample_fmts=fltp:channel_layouts=stereo,volume=1.45,afade=t=in:d=0.012,afade=t=out:st={max(.02,voice['seconds']-.06):.3f}:d=0.05,adelay={round(voice['start']*1000)}:all=1,apad,atrim=duration={t['length']}[voice{idx}]")
+            voices.append(f'[voice{idx}]')
+        if scripted:
+            # A single source traversal. Blend the last 8 frames into the preceding head handle.
+            fx.extend([f'[{v}]fps=25,format=yuv420p,settb=1/25,split=2[tail][head]',
+                       f'[tail]trim=start_frame=8,setpts=PTS-STARTPTS[body]',
+                       f'[head]trim=end_frame=9,setpts=PTS-STARTPTS[incoming]',
+                       f"[body][incoming]xfade=transition=fade:duration=0.32:offset={t['length']-.32:.3f}[seamed]"])
+            v='seamed'
         shutil.copyfile(Path(os.environ['SystemRoot'])/'Fonts/simhei.ttf',folder/'font.ttf')
         if t['platform']=='dy':
             scene=t['copy']['title'];wrapped=scene[:16]+('\n'+scene[16:] if len(scene)>16 else '')
             (folder/'title.txt').write_text(wrapped,'utf8')
-            title_size=max(17,min(26,int(460/max(8,min(16,len(scene))))))
+            title_size=max(17,min(34 if scripted else 26,int(462/max(8,min(16,len(scene))))))
             draw.append(f"drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize={title_size}:fontcolor=white:borderw=2:bordercolor=black:box=1:boxcolor=black@0.48:boxborderw=7:x=(w-tw)/2:y=30:line_spacing=5")
+        if bgo30:
+            title_size=min(38,444//max(1,len(scene)))
+            draw[-1]=f"drawtext=fontfile=font.ttf:textfile=title.txt:expansion=none:fontsize={title_size}:fontcolor=white:borderw=1:bordercolor=white:box=1:boxcolor=0x141627@0.88:boxborderw=12:x=(w-tw)/2:y=114"
+            if t['script']['count']==2:
+                for j,actor in enumerate(t['script']['actors']):
+                    (folder/f'role{j}.txt').write_text(actor,'utf8')
+                    mid=(124,359)[j]
+                    draw.append(f"drawtext=fontfile=font.ttf:textfile=role{j}.txt:expansion=none:fontsize=25:fontcolor=0x202330:box=1:boxcolor=0xFFE180:boxborderw=6:x={mid}-tw/2:y=253"+(f":enable='not(between(t,{solo[0]-.004:.3f},{solo[1]-.024:.3f}))'" if solo else ''))
         for j,x in enumerate(t['timeline']):
+            if scripted:
+                x=dict(x)
+                if t['script']['speech']=='拟人' and (not bgo30 or t['script']['count']==2):x['text']=x['role']+'：'+x['text']
+                if j==0:x['at']=.28;x['seconds']-=.28
+                if len(x['text'])>14:x['text']=x['text'][:12]+'\n'+x['text'][12:]
             (folder/f'cap{j}.txt').write_text(x['text'],'utf8')
             color=['white','0xFFE47C'][j]
-            draw.append(f"drawtext=fontfile=font.ttf:textfile=cap{j}.txt:expansion=none:fontsize=28:fontcolor={color}:borderw=2:bordercolor=black:box=1:boxcolor=black@0.45:boxborderw=8:x=(w-tw)/2:y=842:enable='between(t,{x['at']},{x['at']+x['seconds']})'")
+            if bgo30:
+                cap_size=min(36,423//max(map(len,x['text'].splitlines())))
+                draw.append(f"drawtext=fontfile=font.ttf:textfile=cap{j}.txt:expansion=none:fontsize={cap_size}:fontcolor={color}:borderw=2:bordercolor=black:box=1:boxcolor=0x111224@0.78:boxborderw=10:x=(w-tw)/2-18:y=708:enable='between(t,{x['at']},{x['at']+x['seconds']})'")
+                continue
+            draw.append(f"drawtext=fontfile=font.ttf:textfile=cap{j}.txt:expansion=none:fontsize={32 if scripted else 28}:fontcolor={color}:borderw=2:bordercolor=black:box=1:boxcolor=black@0.45:boxborderw=8:x=(w-tw)/2:y={824 if scripted else 842}:enable='between(t,{x['at']},{x['at']+x['seconds']})'")
         if t.get('fade'):draw+=['fade=t=in:st=0:d=0.2',f"fade=t=out:st={t['length']-.22}:d=0.21"]
         fx+=['['+v+']'+','.join(draw)+',format=yuv420p[video]']
-        if voices:fx+=[''.join(voices)+f'amix=inputs={len(voices)}:duration=longest:normalize=0,alimiter=limit=0.9[sound]']
+        if voices:fx+=[''.join(voices)+f'amix=inputs={len(voices)}:duration=longest:normalize=0,alimiter=limit=0.8:level=disabled[sound]']
         else:fx+=[f"anullsrc=r=44100:cl=stereo,atrim=duration={t['length']}[sound]"]
         ff(args+['-filter_complex_threads',2,'-filter_complex',';'.join(fx),'-map','[video]','-map','[sound]','-t',t['length'],'-c:v','libx264','-pix_fmt','yuv420p','-crf',19,'-preset','veryfast','-threads',3,'-c:a','aac','-b:a','128k','-movflags','+faststart',output],folder,110)
         meta=probe(output)
         if (meta['w'],meta['h'])!=(540,960) or abs(meta['duration']-t['length'])>.16:fail('输出尺寸或时长异常')
         import studio_v9
         meta.update(tracks=len(voices),mean_db=studio_v9.level(output),green_crops=crops)
+        if scripted:
+            meta.update(voices=[{k:v for k,v in z.items() if k!='file'} for z in spoken],script=t['script'],
+                        seam_seconds=.32,shots=t.get('shots',[]),balance=gain,source_audio_muted=True,independent_effects=len(t['sound_effects']),bgm=False)
         return output,meta
     except Exception:tidy(seq);raise
 def verify_render(t,path):
@@ -354,15 +436,33 @@ def verify_render(t,path):
         if layer.get('role')!='绿幕':continue
         at=float(layer.get('at',0));seconds=float(layer.get('seconds',0));source=float(layer.get('source_seconds',seconds))
         item={'label':layer.get('label',''),'from':at,'to':round(at+seconds,3),'source_seconds':source,
-              'pad_mode':layer.get('pad_mode',''),'tail_freeze_seconds':round(green_padding(layer),3),
+              'pad_mode':layer.get('pad_mode',''),'tail_freeze_seconds':0 if t.get('script') else round(green_padding(layer),3),
               'covers_last_frame':at+seconds>=length-.041}
         if not item['covers_last_frame']:
             hard.append(item['label']+'绿幕未覆盖到最后一帧');codes.append('GREEN_END_COVERAGE')
-        if layer.get('label')=='我' and at>.041:
+        if not t.get('script') and layer.get('label')=='我' and at>.041:
             hard.append('“我”绿幕没有从第一帧开始');codes.append('GREEN_FIRST_FRAME')
         coverage.append(item)
+    seam={}
+    if t.get('script') and count>=10:
+        first=data[:size];last=data[(count-1)*size:count*size]
+        gap=sum(abs(i-j) for i,j in zip(first,last))/size
+        seam=dict(mean_abs_delta=round(gap,3),tail_motion=round(max(changes[-6:]),3),head_motion=round(max(changes[:6]),3))
+        if gap>max(15,4*max(changes[:6]+changes[-6:])):hard.append('首尾色差异常');codes.append('SEAM_JUMP')
+        if max(changes[-6:])<.08:hard.append('末帧持续冻结');codes.append('FROZEN_TAIL')
+        from line_senses import pcm
+        wave=pcm(path);edge=max(float(abs(wave[:640]).max()),float(abs(wave[-640:]).max()))
+        seam['audio_edge_peak']=round(edge,5)
+        if edge>.05:hard.append('声音在循环边界未收住');codes.append('AUDIO_EDGE')
     audio_report=audio.verify_mix(t,path)
     hard.extend(audio_report['hard_faults']);warnings.extend(audio_report['warnings']);codes.extend(audio_report['codes'])
+    framing=[]
+    if t.get('shots'):
+        from line_framing import inspect
+        framing=inspect(t)
+        for item in framing:
+            hard.extend(item['hard']);warnings.extend(item['warnings'])
+            if item['hard']:codes.append('SUBJECT_FRAMING')
     source_report=green_source_report(t)
     for item in source_report:
         label=item['label'] or '未命名角色'
@@ -376,11 +476,11 @@ def verify_render(t,path):
     return {'decoded_frames':count,'expected_frames':expected,'first_luma':round(luminance[0],2) if luminance else None,
             'last_luma':round(luminance[-1],2) if luminance else None,'black_frames':sum(x<4 for x in luminance),
             'dynamic_frame_ratio':round(sum(x>=.25 for x in changes)/len(changes),4) if changes else 0,
-            'green_coverage':coverage,'green_source':source_report,'audio_check':audio_report,'hard_faults':hard,'warnings':warnings,'codes':sorted(set(codes)),
+            'seam':seam,'framing':framing,'green_coverage':coverage,'green_source':source_report,'audio_check':audio_report,'hard_faults':hard,'warnings':warnings,'codes':sorted(set(codes)),
             'full_decode':not run.returncode and count>=expected-2 and audio_report.get('metrics',{}).get('full_decode',False)}
 
 
-def photo(t,seq):
+def photo(t,seq,native=False):
     folder=b.OUT/'临时'/seq
     if not b.safe(folder):fail('临时目录异常')
     folder.mkdir(parents=True)
@@ -389,7 +489,7 @@ def photo(t,seq):
         shutil.copyfile(Path(os.environ['SystemRoot'])/'Fonts/simhei.ttf',folder/'font.ttf')
         # A fixed 1080 px canvas keeps marker size consistent across source images.
         filters=["scale=1080:-2"]
-        for i,text in enumerate(t.get('tags',[])):
+        for i,text in enumerate([] if native else t.get('tags',[])):
             x,y=t['coords'][i]
             (folder/f'tag{i}.txt').write_text(text,'utf8')
             # The coordinate is the label centre, matching the editor preview and click position.
@@ -397,7 +497,7 @@ def photo(t,seq):
             py=f"max(16\\,min(h-text_h-16\\,h*{y:.5f}-text_h/2))"
             filters.append(f"drawtext=fontfile=font.ttf:textfile=tag{i}.txt:expansion=none:fontsize=46:fontcolor=white:borderw=2:bordercolor=black:box=1:boxcolor=black@0.68:boxborderw=9:x={px}:y={py}")
         a.ff(['-loglevel','error','-protocol_whitelist','file,pipe','-i',t['layers'][0]['path'],'-frames:v',1,'-vf',','.join(filters),'-q:v',2,output],folder,35)
-        return output,dict(tracks=0,markers=len(t.get('tags',[])),rendered=True,canvas_width=1080,marker_font=46,alignment='center')
+        return output,dict(tracks=0,markers=0 if native else len(t.get('tags',[])),native_clean=native,rendered=True,canvas_width=1080,marker_font=46,alignment='center')
     except Exception:tidy(seq);raise
 
 def tidy(seq):
@@ -405,5 +505,5 @@ def tidy(seq):
     p=b.OUT/'临时'/seq
     if b.safe(p) and p.exists() and p.resolve().parent==b.OUT/'临时':
         for f in p.iterdir():
-            if f.is_file() and re.fullmatch(r'(?:(?:actor|cap|tag)\d+\.txt|title\.txt|font\.ttf|out\.(?:mp4|jpg))',f.name):f.unlink(missing_ok=True)
+            if f.is_file() and re.fullmatch(r'(?:(?:actor|cap|tag)\d+\.txt|voice[01]\.wav|lines\.json|title\.txt|font\.ttf|out\.(?:mp4|jpg))',f.name):f.unlink(missing_ok=True)
         if not any(p.iterdir()):p.rmdir()

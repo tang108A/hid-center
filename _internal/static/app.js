@@ -839,21 +839,19 @@ async function renderTasks() {
     </div>
     <div class="layout">
       <form id="taskForm" class="panel">
-        <h2>下发一条任务</h2>
+        <h2>下发一条任务</h2><p class="muted">微信模式下，自动设备收到新好友申请后核实会话并首次沟通，无需单独派发。手机免打扰或屏蔽请在联系人表核对。</p>
         <div class="field"><label>标题</label><input name="title" required placeholder="例如 12-14 晚场通知" /></div>
         <div class="field"><label>类型</label>
           <select name="type">
             <option value="text">发一段固定的话</option>
             <option value="vision">让 AI 看着屏幕操作（联调）</option>
-            <option value="friends">通过新加的好友，再发一句开场白</option>
           </select>
           <small class="muted" id="taskTypeHint"></small>
         </div>
         <h3 class="fsec">1 · 发什么</h3>
-        <div class="field" data-for="text,vision,friends"><label>文案库（可多选，一条算一条）</label><select name="copy_ids" multiple size="3" id="taskCopyIds"></select></div>
-        <div class="field" data-for="text,vision,friends"><label>或直接写文案，一行一条</label><textarea name="content" placeholder="支持长文本和换行；选了文案库时以文案库为准"></textarea></div>
+        <div class="field" data-for="text,vision"><label>文案库（可多选，一条算一条）</label><select name="copy_ids" multiple size="3" id="taskCopyIds"></select></div>
+        <div class="field" data-for="text,vision"><label>或直接写文案，一行一条</label><textarea name="content" placeholder="支持长文本和换行；选了文案库时以文案库为准"></textarea></div>
         <div class="field" data-for="vision"><label>视觉提示词</label><input name="prompt" placeholder="告诉 AI 看什么、怎么算完成" /></div>
-        <div class="field" data-for="friends"><label>好友通过后发送的收藏笔记标题（可空）</label><input name="note_title" maxlength="120" /><small>开场白用上面的文案；这里只填收藏中真实存在的标题。</small></div>
         <div class="row" data-for="text,vision">
           <div class="field"><label>发出去的方式</label><select name="send_mode"><option value="enter">粘上再按回车</option><option value="paste_only">只粘上，不发送</option><option value="click_send">点发送按钮</option></select></div>
           <input type="hidden" name="verify_mode" value="none" />
@@ -901,7 +899,8 @@ async function refreshTaskList() {
 
 function paintTaskList(host, tasks) {
   if (!host) return;
-  lastTasks = tasks || [];
+  lastTasks = (tasks || []).filter(t => t.type !== "friends");
+  tasks = lastTasks;
   const statusOptions = [["all", "全部状态"], ["active", "运行中"], ["paused", "已暂停"], ["ended", "已结束"]]
     .map((pair) => `<option value="${pair[0]}"${taskFilterStatus === pair[0] ? " selected" : ""}>${pair[1]}</option>`).join("");
   const deviceSelect = devices.map((device) => `<option value="${device.id}"${Number(device.id) === Number(taskFilterDevice) ? " selected" : ""}>${esc(device.name)}</option>`).join("");
@@ -1021,7 +1020,7 @@ async function onTaskSubmit(event) {
         type: form.type.value,
         content: form.content.value,
         prompt: form.prompt.value,
-        note_title: form.note_title.value.trim(),
+        note_title: "",
         device_ids: selected,
         group_id: form.group_id.value ? Number(form.group_id.value) : null,
         interval_sec: Number(form.interval_sec.value),
@@ -1479,7 +1478,7 @@ async function renderRecruiting() {
               <td><span class="chip">${esc(c.stage)}</span></td>
               <td>${esc(c.city || "-")} / ${esc(c.store_id || "-")} / ${esc(c.mode || "未知")}</td>
               <td>${esc((c.sent_notes || []).join(" + ") || "-")}</td>
-              <td>${c.muted ? `<span class="chip bad">免打扰 · 禁止主动回复</span>` : c.closed_for_manual ? `<span class="chip bad">已闭环等待人工（在忙已回 ${c.busy_reply_count} 次）</span>` : `<span class="chip ok">自动接待中</span>`}${c.muted_at ? `<div class="muted">同步于 ${esc(c.muted_at)}</div>` : ""}${c.last_error ? `<div class="muted">${esc(c.last_error)}</div>` : ""}</td>
+              <td>${c.muted ? `<span class="chip bad">静默留存 · 不回复</span>` : c.closed_for_manual ? `<span class="chip bad">已闭环等待人工（在忙已回 ${c.busy_reply_count} 次）</span>` : `<span class="chip ok">自动接待中</span>`}${c.muted_at ? `<div class="muted">同步于 ${esc(c.muted_at)}</div>` : ""}${c.last_error ? `<div class="muted">${esc(c.last_error)}</div>` : ""}</td>
               <td>
                 <button class="btn small ${c.muted ? "" : "secondary"}" data-mute-contact="${c.id}" data-muted="${c.muted ? 1 : 0}" type="button">${c.muted ? "解除免打扰" : "同步为免打扰"}</button>
                 ${c.muted ? "" : c.closed_for_manual
@@ -1499,7 +1498,7 @@ async function renderRecruiting() {
         try {
           const response = await fetch(`${location.protocol}//${location.hostname}:8788/api/admin/contact-mute/${btn.dataset.muteContact}`, {
             method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ muted, source: "中控人工同步", note: "联系人在手机微信的免打扰状态由人工同步" })
+            body: JSON.stringify({ muted, source: "中控人工同步", note: "手机屏蔽或免打扰人工同步" })
           });
           const result = await response.json();
           if (!response.ok) throw Error(result.detail || "免打扰状态保存失败");

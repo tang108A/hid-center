@@ -1,0 +1,235 @@
+{
+  "2ea9b35d17ce9257cc59f32709a3c86a5a00b8d568348ffadeb39e59a6fc564d": {
+    "description": "红光现场",
+    "tags": [
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "4b8c32e1511a74e9c8b881f4efd1b12c31e580630948efe59446320069d67dfa": {
+    "description": "竖幅灯光",
+    "tags": [
+      "灯光"
+    ],
+    "avoid": false
+  },
+  "100c912d2b4f348400362e7eeeca8a543c00943ed8c055d3593e57f9be3485a2": {
+    "description": "多人舞台排练",
+    "tags": [
+      "排练",
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "738f6362a14e336e7cf04ff3ff0111bd98bd65ec9324798e69a10ef0862a023c": {
+    "description": "紫光舞台",
+    "tags": [
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "7cf0a8d8b0949c26f6acf17dec49538d76f739951a536167fc5682454754c6cc": {
+    "description": "桌上玻璃杯",
+    "tags": [
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "035e7aea289e89c1f58b00aadb1187996e289537b14e12d637581978cabc61e0": {
+    "description": "手机锁屏遮挡",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "2a47495854ef3d93ce2cab647b2f257c65b91d730b8c5e4bed52c2e4711f6d27": {
+    "description": "蓝光全景",
+    "tags": [
+      "灯光"
+    ],
+    "avoid": false
+  },
+  "5627ca0832a48e81439b2e903d777d858fb1ce6d1ace0c2e836d338dae37b870": {
+    "description": "桌面酒具",
+    "tags": [
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "3b3a7bcd49af31b77472ff0d5660eb6853b0a5b0f431ed7d11ef86ab92bfa033": {
+    "description": "暗场舞台",
+    "tags": [
+      "灯光",
+      "收工"
+    ],
+    "avoid": false
+  },
+  "b6327b14cd8db656fadefc37bf105671b3e70087601d151cbb0aec40c7f99974": {
+    "description": "手机拍屏",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "e6a945cd6cfec19fd9d76bffe3634800dc13f1272c4e56127900b2a642d3f264": {
+    "description": "人物近景偏裁",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "a38f8fa5e8252c70d20dd91a4dafa93873be37a16ab0032651b6936085a1d350": {
+    "description": "暗场人群",
+    "tags": [
+      "收工"
+    ],
+    "avoid": false
+  },
+  "1eab5ffc50853b18cf85165d963c1055f2090fd1f325b40912b5b252efce8aec": {
+    "description": "屏显文字",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "225ec136259c8b691bffcf59d3ed5c80883e2436fc2f56c5ed8aa38c0d7f8659": {
+    "description": "舞台侧光",
+    "tags": [
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "c881677372c7af53596cc5d630ee7869837e88264b3882d60e06bcb7eba657fe": {
+    "description": "桌面与水杯",
+    "tags": [
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "d872e592f72de249e3f4f54dadad6bc0b24b5d07b49c592c4307761443f6d825": {
+    "description": "三人齐舞",
+    "tags": [
+      "排练",
+      "互动",
+      "灯光"
+    ],
+    "avoid": false
+  },
+  "d4d46a7f851996dc80c5de07bf8f8356035bfd165ec6633e77cdad4764113248": {
+    "description": "文字占据主体",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "8b3c6406eaa137410d4539b76e8cf32a68240c014b0bb0998cf10f0c64632c7f": {
+    "description": "暗场桌面",
+    "tags": [
+      "桌面",
+      "收工"
+    ],
+    "avoid": false
+  },
+  "15ac9f3c8bd79ceac6ad816c0d510cce188682b9e21847d95867832d66f5695b": {
+    "description": "屏幕文字",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "0ce2b9828d676df9359761ae9f77698bb3435ab76fb092ef670169e2b832ecc7": {
+    "description": "桌上托盘",
+    "tags": [
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "dcb393a1bdec71b4907f79d6465b9d5b995ead5f0307a51f709627b0ddb452bb": {
+    "description": "包房全景与桌面",
+    "tags": [
+      "包房",
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "80b5b0c34328f26795888c687378bdfa819fb003d06ed58b8eb104df41401e9d": {
+    "description": "灯光与桌面",
+    "tags": [
+      "灯光",
+      "桌面"
+    ],
+    "avoid": false
+  },
+  "ac5069229add1b64f9318972616304e2b45b0fb3492f26dee1f80ad294661caa": {
+    "description": "拍摄设备",
+    "tags": [
+      "避开"
+    ],
+    "avoid": true
+  },
+  "30435140c7f89babdc97aa79d51159298274ea7c50976f6ac63ed5fa6debc839": {
+    "description": "暗场设备",
+    "tags": [
+      "收工"
+    ],
+    "avoid": false
+  },
+  "d2c2de361badb14ac490421c12aa2c13b19fddc26cd9acf74db35f0b79e8c1ff": {
+    "description": "舞台与现场",
+    "tags": [
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "c55dcd9ea0cbff3ab87500cd7c22cb45837bae456a1095af642384f3bf5290a3": {
+    "description": "活动人群",
+    "tags": [
+      "互动"
+    ],
+    "avoid": false
+  },
+  "a71c548cdd42a16d96107dd2e5f4bf4b8bfcfb74ec5bb8f0c5e81a2ba95111d3": {
+    "description": "包房侧景与人物",
+    "tags": [
+      "包房",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "a29222b4e8aa24dda8f3c849aa4c8fb962323a55d1fc691b5504565dcab71b9e": {
+    "description": "红光全景",
+    "tags": [
+      "灯光",
+      "互动"
+    ],
+    "avoid": false
+  },
+  "596f9675c2ae57fa10b9180e3baa8a730de08a90839e49416c9526921ce4f1c5": {
+    "description": "蓝色舞台",
+    "tags": [
+      "灯光",
+      "收工"
+    ],
+    "avoid": false
+  },
+  "c7ea13813977e6ccd85caa2930b6241182e4a078578e453558accc6b0912afc7": {
+    "description": "安静的桌面",
+    "tags": [
+      "桌面",
+      "收工"
+    ],
+    "avoid": false
+  },
+  "c6c6831bd876ccb2a991ab62c672686fe84f778e2775578915433e3a9e8aaf2e": {
+    "description": "设备近景",
+    "tags": [
+      "收工"
+    ],
+    "avoid": false
+  }
+}

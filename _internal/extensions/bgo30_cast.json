@@ -1,0 +1,788 @@
+{
+ "005f3c847aace801ae940dec414a4657c765fa0bbc6d013aaf2e8c363b74bcac": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "041d2167ef9f8d9ccaa64057e97842ab2cf7f76d9eb8e03e0df09596fdc1533c": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "06caeac4e26958944c562a4eea09ea830e51c6820041ed23027e677083796d8d": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "209ba1e818b055f626ecb87da08fca3867ae5dda5c1a3f3c54db217b9bd147fa": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "2b886fbca2072816fb5776ce9c72659b1768d9fd899f6136303e5fe8d6bee0f0": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "2c1486addda38aa6f67bf25585cdfc6598372e61c84d71efb0e85dfc2dfb2ff8": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "36433b94edb151061401a6144d134a9dd680aba3f23037d9fe3fb10882502e40": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "37b5542b1133b6b822c37a15439eab414e3ea62871d23b623641fcbf2a06e877": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "43860c57c62f91dc86ea88283e6b6394dc3849d323ed54f60a4639dff3373589": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "43a58b5ce92bdad9afa9ffa1de460d8d80fc4c8e514c0cd3fbf99e32bf2f0afd": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "4899e577846aa1b1d299434384b6f6bd739ced90bb413b145f810fa773c969f9": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "5e8f865b236c49e81855f12ff63bda1611fc22c7487786db19a2090194b390b7": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "603353e5dc505f5b1ba03c911b41c72ccb415a8cf8308ea5a7b60614257ace0a": {
+  "source": "卡通拟人",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "7f3f217fb51f4457e5ef3b398716466328be00229434fc7692270ebbde3c29df": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "9ef0e8345f930f458997b64b66ea7588c5de95b65dac8e525e880261396abdd6": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "be1543b7802996088a72af62100f8c24320aa1ccf57cbf808bc20c693eabbc71": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "c31ac497c3469894d8b3e46dbf24c8b69ea0479a1c53c1fbbb3d9e3283355263": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "c405fc0ce6c3e5fa32274e9591510e1ea294b18b0e22230784e0a919537fea73": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "c9f271472780b78f1c62cee673d5fdd418b2cce2c5c760bdd8c8379490120ce3": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "dba4eb492b8649d9f308e70be8cd9037336bc457d7ea04e8b5903203a6b8dadc": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "f49e1ed4f5af2d35654835b50dc37c3ae976f9221d6f353dda2600787ac5a749": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "f4c348feadb3c2eefac563b223830e3a22ea78a937fa5769abda1b8eb681f911": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "哭-委屈-难受",
+  "action": "低落"
+ },
+ "05ae754a228effd17fcb2dee72e8e2e3d3c6777791aecca80ba0531b15b8d3b1": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "0e0416ff4f52edfb1fec0414f7ea0e6d5de5ea8b7e881f47ece5e8c169994ade": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "167b150ad027b28e67f51a66241bcee23da3e1b5f331238101738dc7d6ee734b": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "1aa78dac444ba5721a46dc8cf7ffe37099a3a97d62d0aa404fa664a82423310a": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "1c4fafc882b0f957b6eadab53a51b89dbb679eca76d0033dddc4b9bac407db05": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "1c98161ea5a086b20770cf8a5f9c74b3ebd8d9983266b5afc4920fde6d04695a": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "2255a244a7eb7cf33938351a34b0531cb90aa36f4a6c66fc7791af9accab981a": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "22da1b482ddee9b958afafc5d0d86487bb1d9e7ea77c6a3d69fab54d221e5c7f": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "2a2020fdef1bdc19e8c932db2682dab8182089042e2e0fee96cc012e40170df4": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "2e6fb4d538b96e6986d77a1bdacf23d942fbc6c8e9ff38146216b4cfb29ed252": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "339768c6be0868bada857999b15c62c29acfe76e68e97941a313bcf372d0f0e2": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "349bc8be8cc3ba3aad5d64fea2297262cf897091919af89db87e19617580144f": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "3b68a45c30843c47858c435fc171f2d2641a8f679e8c87f0342ca7b66abc2fab": {
+  "source": "真人",
+  "status": "排除",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "3ca38c4e8d76aa6bcc2efa94b02240db1f527e9d8abcf13b77995381f7fe6cde": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "46f902e4c3930317dbe6267febfdb075106d6c2007e1080d87c3022e5208b82c": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "4b9d591c0a1d2dba5c591577c887c51683db9714c719308d1be4544b779f88c4": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "55a14450ef5d7d3e712f7f5d8f988a11522e3862728a660d4e8e7ebc9c69d265": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "56ee70d220ddd841daf24513a1fdcf84048be5e2add3e87e471bba985f44de88": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "582fd82aaee5b1f0e40cabc0e2681f104db89dab83989027ae23a4dc13ff2d36": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "5b92c6ed0226133507b03d48819181c846d80eaea278887ac94926530ab85f38": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "5cdbed9312fbecc679796e6bfbe4535a44361ac2c1f4c1de2205010bbf332b4e": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "61589889ed1a5b30c3ba9f5b9aca457a21e52ec73c4fe430a05afd4346ece3c6": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "64f62f8bace70d004d81da576b5eae5d7b9c4b357bbcbc92ee2b54bfceb1070b": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "725bc0c0930fadcb6ac4c685823b18bfd0c239b651811e25ee9f73b5c2b16257": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "80ee99f110b2f3fc7b881dab8cc410b8d871f948fd6b31f01480d63919886a0d": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "8dbc4653694fafb36cc42dd7fe8a01e044db3c10982aa908c0f9e3791bb86d61": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "902a603284c3891167f015dd8d4f57d6d93f943462dea310ad8ccd4a2aec4e97": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "9776de523f2f83dfcb380ccd90af4a1be63733720ee502bec316b40bcf784e17": {
+  "source": "卡通拟人",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "9a5540b14bf2886894515e378265d9bfa0a16a291c71894d4b5a6397c826839d": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "a717c28780b71c848508b0ada3d642bd433d26bff730c06b8769e32dfabad493": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "a9a90f0634b398074b3c7c58eb0640049d7ecfb21bbb5836f00dbbf28bb477f3": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "aab3768729e0052930fb0ff2a3f4e1d928e0148a1a90fc95828bd5d833453249": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "ac358fbc6dbcc7a4b977220cc95e820293add367a510366ad13ba7eb52700f38": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "af0ad3d073ecbbf90d84d33889dc1780257ecb616283d126a4633a51a639c36d": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "b144936b31c1fb0983c60982d4e9bba4b75a962ac148a30c69f8a0358e140dd9": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "bddecc5c0121fd8db13ca2833c0a81862016ef052bcb8a4466e0e427d8b3358c": {
+  "source": "卡通拟人",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "be524b1ed78e118ee5a8242b7c56b350df09489f939e88e37a97a6d45042a52f": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "c2f659ea16c4b0d5e0d395b1fa777c53cd1a901da246a5fce14549a187eb1ae7": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "c60096e8458182c9b4aab0c25ec4b89fc6033b55c15a8fc62486a60eea764cd6": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "c889f8dd7edcd804de7145f701c7bd0ef1939d3c9c19d5d1420f9cc975febee9": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "cf4eeae5f85cd8e066eea41bcd3f411f72fac60aa7f28273f50c43f6b0e217e1": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "d8a283123949360cd98f884a698c28e0b6b2ce9f1b0144f64ce9d9eea5b27a1e": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "db2fac0d5b630ec8e9a1464721c75a4b4214143519dd318b5efa91ae92626e47": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "e0d11b644247363b1cb2ed88e425451db02913b2a977cc14abd0819ab209274b": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "e76ed2318f58e0126c0f8db66eb6714589a3941f03c49d813eeb670aab6afaa9": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "f6036671641d940ca407429b2beb735cb4c822da148835cdadafd9f6112a6537": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "f6796b79ee78a39a2cd3f5973ca6a3d881826268fe0e768b4c772cd10a96f2b7": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "手舞足蹈",
+  "action": "律动"
+ },
+ "0f3bd80f766a793eea141913c54227ac7a6c5b6c8d26e061d672985536a11e97": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "10a56d299a19111d0476d6b50b05bf46b6ee3c159152d594c30ac864fb151d0a": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "124941eaf3049a572a2477ed9f2a3590cc6862afbedb8caaa1982e3e9a44bcae": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "2a12fc2d9111936c6077ff6bc2328b0e662dd8c1a30e1e9bcd479e5a7eaecb8a": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "2e990bead22b47da3073aa0e4c25d6c57cd0f6b1fcc714439a69e3558b8c0a92": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "31445736ca1e7d53f106987bdfe4e6966021c631df09b259d0165eecc7e9ad06": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "390f25ce9e4d7e4cff4b2250d7ab9fd72142cf4b29c638a1701ee5b6c5a7bd59": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "3d38e3887b36e033662cf30b143c02756abbda9be0e7c5246dacbcfba90d7e47": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "4ff919f5f8e7a8e539a8418523f702bcc0dd7b6b72e3ea254658fa85818e64f4": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "56ac771cceac5acef0caada69ad22af309b095d22d58e3c992c5c0b37a7fde85": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "5af7adcb1615a85e46bfd489c3ea411f39a6db896ed203e2e9d689f928303883": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "7b09b737c683fed300f3db5295c273a48fd4bf066bfcb4c630463209ab1218e2": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "7c68c9235b1ebe344390975c4847353be912625cb20d4e706f7409f42a82c891": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "7d761780bfe3913f80350cfcc6782eac7be677e5bfb2fd3d39aa71e15c721b1e": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "7f512f3bc069d535b799dc9c0c813c402aee49b581cb324dc6c928757d3e301e": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "84cbfd1f1f0d690e7c6299af0ad11612848f28d16f402fa0b8c53ee759915855": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "8c505c394d64a9d3c26f37ea1fe8c8c8479ae86e5ad8d1fd9a0af870644c6419": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "a724a18bd638f507935deacc0e3a7c4bdcd356dd823a9ef0db878196a9edef8e": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "b4a3e6b289ec1d43a282a5a98945776d5aa580a199696b27c99929126018ded1": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "bd397a5108d0067d0458068a0af1f6c7a595ca6d4342ac123c14506ef0e6599a": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "d3b8f0110031f5bb3cf95f8db33e127293c9fa3734941df7c904a793446959c8": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "d5d2f8cc6115a97572acbac17ed501139bc99fcc0443afa3f767bba2bfc16a35": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "d6d079bb92cb30a60be496de167d993dedf65bd59e683f934fc2080c2c768d2f": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "dc0ff80d2ee7094ab1fa48e6401d3ae70fbfad31e302849d654178f6fc738cc1": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "df780101d64bbf0582eaadb84485ac8c823fc5e598084501baae6dc1a7626047": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "e79b668de4141407ffd5718275affd9bca9c93ca29e2c92240e4f1e18b2f3526": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "eb02344817e124a7c4ff604c3fd345e9d09cb1418509e760f328dc5533ece394": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "ef8ae7806c4373bea5801773c374871bd0c57184d783d48d4562ba9103ecf1ab": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "f03a3ddd4b6f46bb27cc2a08e168dea87aafd266d94c0166c8cb45aea3c3f16e": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "无语-呆滞-破防",
+  "action": "愣住"
+ },
+ "06add5fca2329390ae27a4854c64fd668dbe9403b46eaf4851b729a585522418": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "07f65d885805b89cc6cf7b908ae02aa8896aaa1fb7b213ace5216b7d3cd4968d": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "0e7dba626737c07fb5c4e4426deb35634aaf85bca61dda58c0bfde0de8cc23f7": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "115badebd02d2e8801f736f20344bd68513fb7233c067f99d893314f5fbdb8ee": {
+  "source": "待确认",
+  "status": "排除",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "1374edc83cf2885e45f83110579efef8e8e429292ccf97ca78723a5c0fe2114f": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "13924df96ecdc7405015ebf64aba151d2900c9d18f29da2ed63b449ad5f7f1fb": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "269f1a542c7d0715ba817f4ea7a986f15982f845576c19b323e4efba44397bc0": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "29675a4aac2cb4be4aa619c2a485f6018a9e2665e9e466f3f2d87b7e5b36a8b7": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "31b16f13b58d2c919e91c9c6b097af6b1faaa117e6d3a8758613d193f804555e": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "34599d9b97a3a5a69516a917c41f560a43d18a59fd77d85db934f3c76b99a0fe": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "4478c12e2bc8bb06d844366869d3158676af82ee83f14472c432b44a7c27ca9c": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "4a81699f766e8187752290785348ad87a4865b937aed493541b912790b37c8bb": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "5e59bd309dd08bfa5c29e97625591e234bdb6a59274cb5e572eb00197eef827b": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "7685edb3c4faa06edc22beea8635e9a73f8fa252125b008f71559907ca5dc91c": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "8b8c2a801e581034c8216762d31fae1ca99c29ebdf404b3433c0f5b9f7e6f19b": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "92a164b24203359a0e50e8e9eed00494e587b57dfbb1923351bc8ff132b8500c": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "9b2577528db13e65c6905fd389626788199b694da0d239137d07c9cf7bafc895": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "9d6424abcc1fc51f00ae566ba2e035e82040018e34dc6db6d53ce7f302634752": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "9ee90b8f37f383802c333f1c113ab7dff85ccf0ac7a6d3b31f1ed49044515d6d": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "aa15b7a45f6325e6b8d8773608c7f9f77c4a63b8d58b0dd244f55443d0dee281": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "afa23a0bbd0bf6a43442fd774cf981c3beeff15f0448d9c9e3efa85aa02b90c6": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "b25ba10f72040edc0043f15b86b51676a786ae0586dc5db528b69b02b7b723d4": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "bbd8b1e502cfd347c812cabcf37d9dee9d8a11f2aa8f05c0315ae3f4e2e62aea": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "c76becf1360d5d3e13e041dead34b82a68725d3e16bcc0723e5dde365d5daacd": {
+  "source": "真人",
+  "status": "排除",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "cc0d51429ee5c9ade0bc3c3bea1e5b0b6718802cac5a6fc1a734a0041a61cdcd": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "cec9c071583f4e4183ffc9c3740554eacf7e0897b82ff8f3db1134f4eafeb9c6": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "e004cb8f1caf324505b1376494c95937dbd5630102ac91a860c8db857e50c2f6": {
+  "source": "真实动物",
+  "status": "排除",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "e553894c446e9b4c30911b7339d645d0a5b85d39025cff72209f396663c5e41f": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "e5db3822381acb333d873a39c78940084e58e37748b58483b61b66746302b570": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "e96de8e907138194103626f3c2d764f0f958ce162893614ac420f544b4ae80f4": {
+  "source": "待确认",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "f3051768f30cd2b5b3cc729b06cce05bda8036f0de383c71ee2927970ba3cef1": {
+  "source": "卡通拟人",
+  "status": "排除",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "f6408ec9871c5eb83c9f0618a49b2bf251f51c02f0a666c3776efe75a0599abb": {
+  "source": "真实动物",
+  "status": "候选",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ },
+ "fccbd5fbc98b7246f12c0ad77d64880853aabc243c2f1f2f0082bd1a0177237d": {
+  "source": "真人",
+  "status": "保留",
+  "scope": "笑-憋笑-吃瓜",
+  "action": "笑容"
+ }
+}

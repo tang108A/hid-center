@@ -14,11 +14,11 @@ import line_assets as assets
 from story_api import fail, now, pack
 
 router = APIRouter(prefix="/factory-v6/line/ai")
-VERSION = "20261219-U3.7-F20"
+VERSION = "20261220-F26"
 ROUTES = {
-    "copy": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 35000, "max_retries": 1, "temperature": .2, "prompt_version": "copy.f20.v1"},
-    "storyboard": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 35000, "max_retries": 1, "temperature": .2, "prompt_version": "storyboard.f20.v1"},
-    "quality": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 25000, "max_retries": 1, "temperature": .1, "prompt_version": "quality.f20.v1"},
+    "copy": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 35000, "max_retries": 1, "temperature": .2, "prompt_version": "copy.f31.v1"},
+    "storyboard": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 35000, "max_retries": 1, "temperature": .2, "prompt_version": "storyboard.f26.v1"},
+    "quality": {"model": "hy4flash-free", "fallback_model": "auto", "timeout_ms": 25000, "max_retries": 1, "temperature": .1, "prompt_version": "quality.f26.v1"},
     "audio_tag": {"model": "auto", "fallback_model": "", "timeout_ms": 30000, "max_retries": 0, "temperature": .1, "prompt_version": "audio_tag.f20.v1"},
 }
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
@@ -37,7 +37,12 @@ CREATE INDEX IF NOT EXISTS by_ai_status on ai_runs(status,started_at);
 
 
 def init(c):
-    c.executescript(SCHEMA)
+    # Do not commit an existing content transaction or write on status queries.
+    ready=c.execute("select count(*) from sqlite_master where type='table' and name in ('ai_runs','ai_configs')").fetchone()[0]==2
+    if ready and {'cache_hits','last_used_at'} <= {row[1] for row in c.execute('pragma table_info(ai_runs)')}:
+        return
+    for stmt in SCHEMA.split(';'):
+        if stmt.strip():c.execute(stmt)
     columns={row[1] for row in c.execute("pragma table_info(ai_runs)")}
     if "cache_hits" not in columns:
         c.execute("alter table ai_runs add column cache_hits integer default 0")

@@ -53,218 +53,124 @@ const steps=[
 const modes={dry:'试运行',prep:'仅准备',private:'私密提交'};
 const stageIndex={'退回文案':1,'退回素材':3,'退回渲染':4,'转人工':4,'待匹配':3,'缺底图':3,'待质检':4,'内部待审':4,'待渲染':5,'渲染异常':5,'待验片':5,'待交接':6,'待确认稿':6,'已作废':0,'已暂停':0};
 function stage(){return stageIndex[t?.state]??0}
-let railOpen=false;
-const brief={inventory:'素材仓',warehouse:'管理',people:'人物',records:'历史',stories:'旧稿',help:'说明'};
-const iconButton=(path,label,op,cl='',tail='')=>'<button type="button" class="'+cl+'" data-wf="'+op+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+glyph(path)+'<span>'+esc(label)+'</span>'+(brief[op]?'<small aria-hidden="true">'+brief[op]+'</small>':'')+tail+'</button>';
-const fold='M4 4h16v16H4zM14 4v16M8 9l3 3-3 3';
-const folderIcon='M3 4h7l2 2h9v14H3z M3 10h18';
-const personIcon='M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2q0-6 8-6t8 6v2';
-const clockIcon='M3 11a9 9 0 1 1 2 7M3 4v7h6M12 7v6l4 2';
-const queueIcon='M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5';
-function rail(){
- const total=state.scan?.total??state.counts.reduce((a,b)=>a+b.n,0);
- return '<aside class="wrail" aria-label="辅助工具">'+
- '<button type="button" class="wfold" aria-expanded="'+railOpen+'" data-wf="toggle" title="'+(railOpen?'收起工具栏':'展开工具栏')+'">'+glyph(fold)+'<span>'+(railOpen?'收起工具栏':'工具')+'</span></button>'+
- iconButton(folderIcon,'D 盘素材仓','inventory','wstock','<b>'+esc(total.toLocaleString())+'</b>')+
- iconButton(symbols[3],'管理素材','warehouse')+iconButton(personIcon,'人物档案','people')+
- iconButton(clockIcon,'历史发布','records')+iconButton(symbols[1],'旧稿样品库','stories')+
- iconButton('M12 17v-6M12 7v.2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0','使用说明','help')+'</aside>'
+let selectedDialog='',lastNotice='',flowEdges=[],armed29=null;
+const pending29=()=>t?.dispatch29?.active||['queued','running','retrying'].includes(t?.auto?.status);
+function modeLabel29(){return armed29?(armed29.mode==='private'?'下条 · 私密发布':'下条 · 仅准备'):'模式 · 本机'}
+function config29(){
+ return modal('下一条任务 · 执行方式',title('1 号机 · 原测试账号')+note('本机模式只生成成品。选真机模式后，下一次点击顶部路线即开始执行，临时接管设备并切换平台。仅准备停在提交前。私密发布会实际上传一条作品，并自动核验。')+note('仅本次选择生效，结束后恢复暂停。出现结果不明，请查看 10 的回执，切勿重复发布。')+tick('仅本次小红书私密测试允许使用示例身高与兴趣','sample29')+note('未勾选时，小红书须有已核实的人物信息。'),btn('本机试运行','arm29:local')+btn('1 号机仅准备','arm29:prep')+btn('1 号机仅自己可见','arm29:private','accent'))
 }
-function autoStrip(){
- const a=t?.auto;
- if(!a)return '<section class="wauto wauto-empty"><b>三选一自动生产</b><span>开始 → 抖音 BGO／商务 KTV／小红书 → 02–10 自动推进</span><small>真实对外提交仍需人工确认</small>'+btn('开始选择','new','accent')+'</section>';
- const active=['queued','running','retrying'].includes(a.status),blocked=['blocked','failed'].includes(a.status),done=['awaiting_review','completed'].includes(a.status);
- const label=({queued:'等待调度',running:'自动运行中',retrying:'自动重试中',blocked:'受阻待处理',failed:'失败队列',paused:'已暂停',awaiting_review:'旧版内部完成',completed:'内部链已完成',manual:'已转人工',cancelled:'已作废'})[a.status]||a.status;
- return '<section class="wauto '+(blocked?'blocked':done?'complete':'')+'"><div class="wautotitle"><b>全自动生产链</b><em>'+esc(label)+'</em><strong>'+esc(a.progress||0)+'%</strong></div><div class="wautobar"><i style="width:'+Math.max(0,Math.min(100,a.progress||0))+'%"></i></div><p>'+esc(a.error||a.message||'准备执行')+'</p><div class="wautosteps">'+Array.from({length:9},(_,i)=>{const n=i+2;return '<span class="'+((a.step||1)>n||done?'done':(a.step||1)===n?'now':'')+'">'+num(n)+'</span>'}).join('')+'</div><div class="wautoactions">'+btn('整链画面','auto:detail')+(blocked?btn('失败队列重新自动跑','auto_retry','accent'):'')+(done?btn('查看内部成片','auto:detail','accent'):'')+'</div></section>'
+const stageNames=['任务','平台','业务与选图','文案','分镜','素材匹配','自动检查','合成与验片','预检与执行','发布回执'];
+const stateNames={ready:'待创建',idle:'尚未开始',current:'等待处理',hold:'受阻',active:'进行中',done:'已通过',fault:'需处理'};
+const status28=()=>t?.receipts?.[0];
+const issue28=()=>flowView.failedStep||flowView.states.indexOf('hold')+1;
+function cause28(){
+ let n=issue28(),a=t?.auto||{},r=status28();
+ if(!n)return '';
+ if(n>=9&&t?.dispatch29?.error)return t.dispatch29.error;
+ if(n===10)return r?.error||r?.note||'没有可验证的作品详情，请先查证，禁止重发';
+ if(n===9&&t?.preflight?.blockers?.length)return [...new Set(t.preflight.blockers.map(v=>/小红书图片使用示例资料|示例身份/.test(v)?'小红书人物资料未核实，示例只限内部使用':v))].join('、');
+ return t?.result_error||a.failure?.message||a.error||t?.reason||a.retry_history?.at(-1)?.message||t?.state||'请检查本步输入'
 }
-const nodeTools={
- 1:[['新建','new'],['队列','queue'],['说明','help']],
- 4:[['文案 AI','advice:copy'],['AI 设置','ai:config'],['旧稿','stories']],
- 5:[['分镜 AI','advice:storyboard']],
- 6:[['素材仓','inventory'],['管理','warehouse'],['音效库','audio']],
- 7:[['内容复核','wb'],['AI 台账','ai:runs'],['质量分级','quality'],['刷新','refresh']],
- 9:[['执行与草稿','nodefull:9'],['原发布台','old']],
- 10:[['历史回传','records']]
-};
 function draw(){
- const automatic=!!t?.auto?.enabled,no=automatic?Math.max(1,Math.min(10,t.auto.step||1)):t?.state==='待确认稿'?10:stepNo[stage()],status=t?.state||'待创建';
- const receipt=t?.receipts?.[0];
- const receiptStatus=receipt&&({unknown:'结果不明',review:'待核对',failed:'执行失败',verified:'已核验',simulated:'试运行',prepared:'仅准备',cancelled:'已取消',skipped:'已跳过',queued:'排队中',submitted:'等回执'})[receipt.state];
- const autoBlocked=['blocked','failed'].includes(t?.auto?.status);
- const hold=!!t&&(autoBlocked||['unknown','failed','review','cancelled','skipped'].includes(receipt?.state)||['缺底图','缺辅助素材','渲染异常','失败队列','转人工','已暂停','已作废','自动受阻'].includes(status)||status.startsWith('退回')||(!automatic&&!(status in stageIndex)));
- const hints={'内部待审':'请核对样片和素材授权','待匹配':'文案和分镜已保存，请选择底图','待质检':'请逐项核对画面与文案','待渲染':'质检已通过，可以渲染成片','待验片':'请检查画面与声音','待交接':'请先试运行，再交接待确认稿','待确认稿':'已交接，发布结果以回执为准','退回渲染':'渲染已退回，请先重新质检','已暂停':'恢复后可继续处理','已作废':'可另存文案或新建任务'};
- const hint=t?.auto?.message||(t?.receipts?.[0]&&receiptLabel(t.receipts[0]))||(status==='退回渲染'?hints[status]:t?.reason||hints[status])||(t?'点击功能模块查看真实状态与证据':'点击开始，或直接进入抖音／小红书路线');
- flowView=window.HIDFlow21.view(t,no,hold);flowTopology=window.HIDFlow22.topology(t);
- const stateClass={done:'done',active:'here',current:'here',ready:'later',fault:'stop',hold:'stop',idle:'later'};
- const stateLabel={done:'已通过',active:'运行中',current:'当前环节',ready:'待启动',fault:'故障 / 返工',hold:'已暂停',idle:'待处理'};
- const tones={start:'#b093f5',douyin:'#65b9ef',ktv:'#c59af4',xhs:'#ff88a4',copy:'#c09af7',ai:'#76a9ff',story:'#6acbe5',material:'#f0bd61',quality:'#ff6c82',render:'#58d2b4',review:'#ee94b8',publish:'#8ed18a'};
- const selected=n=>!n.route||(n.route==='dy'?['bgo','ktv'].includes(flowView.route):flowView.route==='xhs');
- const nodeState=n=>selected(n)?flowView.states[n.stage-1]||'idle':'idle';
- const aiModel=t?.auto?.ai?.models?.copy||t?.auto?.ai?.model;
+ const receipt=status28(),status=t?.state||'等待选择路线',a=t?.auto,manual=stageIndex[status];
+ const manualHold=!!t&&!a&&(/退回|暂停|异常|失败|转人工|缺底图|缺辅助|已作废/.test(status)||manual==null);
+ flowView=window.HIDFlow21.view(t,t?.package?9:stepNo[stage()],manualHold);
+ const layout=window.HIDFlow22.production(t);flowTopology=layout.nodes;flowEdges=layout.edges;
+ const fault=issue28(),route=layout.route;
+ const scope=route==='xhs'?'小红书图文':route==='bgo'?'抖音 BGO':route==='ktv'?'商务 KTV':'选择生产路线';
+ const hint=t?.dispatch29?.cleanup&& !['未切换平台','已复核平台暂停、全局模式及 1 号机控制状态'].includes(t.dispatch29.cleanup)?'设备恢复需复核 · '+t.dispatch29.cleanup:fault?cause28():flowView.progress!==100&&t?.dispatch29?.active&&t.auto?.status==='completed'?t.dispatch29.message:receipt?receiptLabel(receipt):a?.status==='completed'||a?.status==='awaiting_review'?'本机成品已生成，尚未发布':a?.message||t?.state||'选择顶部路线，创建一条本机生产任务';
+ const label=fault?num(fault)+'　'+stageNames[fault-1]+' · 需处理':flowView.progress===100?'10　已核验私密作品':!t?'准备开始':num(flowView.current)+'　'+stageNames[flowView.current-1];
+ const ico=['M4 4h16v16H4z M8 9h8M8 13h5','M3 6h18v12H3z M9 21h6M12 18v3','M4 6h6v5H4z M14 13h6v5h-6z M10 8h7v5','M4 19l1-5L16 3l5 5-11 11-6 1Z M13 6l5 5','M3 5h18v14H3z M10 5v14M15 5v14','M3 5h18v14H3z M4 16l5-5 4 4 3-3 5 5','M12 3l8 3v6q0 6-8 9-8-3-8-9V6z M8 12l3 3 5-6','M3 5h18v14H3z M10 9l5 3-5 3Z','M7 2h10v20H7z M10 18h4','M3 4h18v16H3z M7 12l4 4 6-7'];
  const node=n=>{
-  const s=nodeState(n),cls=stateClass[s]||'later',tag=selected(n)?stateLabel[s]||s:'路线待命',detail=n.id==='ai'&&aiModel?'任务模型 '+aiModel+' · 主备调度':n.detail;
-  return '<div class="wflow-wrap f-'+n.id+'"><button type="button" class="wflow-node '+n.kind+' '+cls+(selected(n)?'':' unselected')+'" style="--module:'+tones[n.tone]+';height:calc('+n.height+'px * var(--node-scale,1))" data-wf="'+esc(n.action)+'" data-flow-id="'+n.id+'" data-stage="'+n.stage+'" data-state="'+s+'" '+(n.stage===flowView.current&&n.id!=='ai'&&selected(n)?'aria-current="step"':'')+' aria-label="'+esc(n.name+' · '+tag)+'" title="'+esc(n.name+' · '+tag)+'"><span class="wf-head"><b>'+esc(n.name)+'</b><em>'+esc(tag)+'</em></span><small>'+esc(detail)+'</small></button>'+(n.id==='start'?btn('辅助配置 3 项 ↗','start:config','waux'):'')+'</div>'
+  const st=n.selected?flowView.states[n.stage-1]:'idle',state=n.selected?stateNames[st]:(t?'未选路线':'可查看');
+  return '<button type="button" class="wflow-node f28node '+st+(n.selected?'':' off28')+'" style="--col:'+n.stage+';--row:'+n.y+'%" data-wf="'+n.action+'" data-flow-id="'+n.id+'" data-stage="'+n.stage+'" data-state="'+st+'" '+(n.stage===flowView.current&&n.selected?'aria-current="step"':'')+' aria-label="'+esc(num(n.stage)+' '+n.name+' '+state)+'"><span>'+glyph(ico[n.stage-1])+num(n.stage)+'</span><b>'+esc(n.name)+'</b></button>'
  };
- const moduleRows=[
-  [btn('任务队列','queue'),btn('D 盘素材仓','inventory'),btn('素材管理','warehouse'),btn('独立音效库','audio'),btn('AI 设置','ai:config'),btn('AI 台账','ai:runs'),btn('质量分级','quality'),btn('旧稿样品库','stories'),btn('人物资料','people')],
-  [btn('历史回传','records'),btn('文案 AI','advice:copy'),btn('分镜 AI','advice:storyboard'),btn('内容复核','wb'),btn('执行与草稿','nodefull:9'),btn('原发布台','old'),btn('新建任务','new'),btn('刷新状态','refresh'),btn('使用说明','help')]
- ];
- const modules='<nav class="wmodulebar" aria-label="真实辅助模块">'+moduleRows.map(row=>'<div class="wmodulerow">'+row.join('')+'</div>').join('')+'</nav>';
- board.className=lowSat?'low-sat':'';
- board.innerHTML=
- '<header class="wbar wtop22"><div class="wbrand"><i class="wlogo">HID</i><div><b>霖哥内容工厂</b><span>真实功能 · 分支汇流 · F22.2</span></div></div><div class="wtopchips" aria-hidden="true"><span>子项独立出线</span><span class="blue">AI 模型独立主节点</span><span>曲线展开与汇流</span></div><div class="wheadstatus '+(hold?'danger':'')+'"><b>'+esc(t?.copy.title||'尚未创建任务')+'</b><span>'+esc(receiptStatus||status)+'</span><small>总闸 '+esc(state.platform_gate?.active_platform||'paused')+'</small></div>'+btn(lowSat?'背景：低饱和':'背景：标准','background','wbgmode')+btn('返回中控','exit','wexit')+'</header>'+
- '<div class="wstage"><div class="wviewport"><div class="wflow branch22 '+(flowView.active?'is-active':'')+(flowView.failedStep?' is-fault':'')+'" data-route="'+flowView.route+'" aria-label="真实功能分支汇流流水线">'+
- '<div class="wcanvasnote"><b>真实分支逻辑</b><span>开始直达抖音 / 小红书 · 子项独立连接并汇流</span></div><div class="wphases" aria-hidden="true"><span>平台与业务子项</span><span>文案与 AI</span><span>素材与质量</span><span>人工后段</span></div>'+flowTopology.map(node).join('')+'<svg id="wwires" aria-hidden="true"></svg></div></div></div>'+
- '<section class="wrunconsole '+(hold?'blocked':flowView.active?'active':t?'complete':'')+'"><div><b>'+esc(hold?'流程暂停 / 故障返工':flowView.active?'自动生产链运行中':t?'真实任务状态':'流水线待启动')+'</b><small>'+esc(hint)+'</small></div><div><strong>'+flowView.progress+'%</strong><span>'+esc(receiptStatus||status)+(flowView.attempt?' · 尝试 '+esc(flowView.attempt)+' / '+esc(flowView.maxAttempts):'')+'</span></div></section>'+modules+
- '<footer class="wfoot"><div><span>已通过 · 青绿常亮</span><span>运行中 · 蓝白电流</span><span>故障 · 红色返工</span><span>待处理 · 灰蓝实线</span></div><div><b>平台总闸：'+esc(state.platform_gate?.active_platform||'paused')+'</b><small>不自动公开发布 · 手机人工终审与发布确认</small></div></footer>';
+ const modules='<nav class="wmodulebar bar28" aria-label="辅助工具"><div class="wmodulerow">'+btn('任务队列','queue')+btn('素材管理','hub:asset')+btn('音效库','audio')+btn('人物资料','people')+btn('AI 设置与记录','hub:ai')+btn('发布历史','hub:history')+btn('更多工具','hub:more')+btn('刷新','refresh')+'</div></nav>';
+ board.className='board28'+(lowSat?' low-sat':'');
+ board.innerHTML='<header class="wbar wtop22"><div class="wbrand"><i class="wlogo">HID</i><div><b>霖哥内容工厂</b><span>F30　·　生产流水线</span></div></div><nav class="wtopchips launch25" aria-label="选择路线创建任务">'+btn('小红书','quick:xhs',route==='xhs'?'chosen28':'')+btn('抖音 BGO','quick:bgo',route==='bgo'?'chosen28':'')+btn('商务 KTV','quick:ktv',route==='ktv'?'chosen28':'')+'</nav><div class="wheadstatus"><b>'+esc(t?.copy?.title||'暂无任务')+'</b><span>'+esc(scope)+'</span></div>'+btn(modeLabel29(),'mode29',armed29?'armed29':'mode29')+btn(lowSat?'背景：低饱和':'背景：标准','background','wbgmode')+btn('返回中控','exit','wexit')+'</header>'+
+ '<div class="wstage stage28"><div class="wviewport"><div class="wflow flow28" data-route="'+route+'"><div class="phases28"><b>01 – 03　路线</b><b>04 – 06　内容与素材</b><b>07 – 08　制作</b><b>09 – 10　发布与核验</b></div>'+flowTopology.map(node).join('')+'<svg id="wwires" aria-hidden="true"></svg></div></div></div>'+
+ '<section class="wrunconsole '+(fault?'blocked':flowView.active?'active':'complete')+'"><div><b>'+esc(label)+'</b><small>'+esc(hint)+'</small></div><div><strong>'+flowView.progress+'%</strong>'+btn(fault?'查看原因':'查看当前步骤','focus28',fault?'alert28':'')+'</div></section>'+modules+
+ '<footer class="wfoot"><div><span>绿线流动 · 运行中</span><span>绿线常亮 · 已通过</span><span>红线 · 受阻或返工</span><span>灰线 · 未开始或未选</span></div><div><small>'+(armed29?'下一条使用 1 号机 · '+esc(armed29.names.douyin||'')+' / '+esc(armed29.names.xhs||''):'本机生成与平台发布分开记录')+'</small></div></footer>';
  fit()
-}
-function fitLegacy(){
- if(!board?.isConnected||!board.clientWidth)return;
- const top=board.getBoundingClientRect().top+scrollY;
- board.style.height=Math.max(392,innerHeight-top-12)+'px';
- const svg=$('#wwires');if(!svg)return;
- const r=svg.getBoundingClientRect(),nodes=[null,...board.querySelectorAll('.wnode')];
- if(!r.width||nodes.length!==11)return;
- const pos=(el,sx=.5,sy=.5)=>{
-  const a=el.getBoundingClientRect();return [a.x-r.x+a.width*sx,a.y-r.y+a.height*sy]
- };
- const center=n=>pos(nodes[n])[0],y=pos(nodes[1])[1];
- const put=(el,x,yy)=>{el.style.left=x+'px';el.style.top=yy+'px'};
- const upper=y-Math.min(r.height*.248,235),lower=y+Math.min(r.height*.244,202);
- const group=$('.woptions'),produce=$('.wproduce'),intents=$('.wmodes'),qc=$('.wqc'),loop=$('.wloop'),miss=$('.wmissing');
- put(group,(center(2)+center(3))*.5,upper);
- put(produce,(center(4)+center(6))*.5,upper);
- put(intents,Math.min(center(9),center(10)-intents.offsetWidth/2-14),upper);
- put(qc,center(7),lower);
- if(loop)put(loop,(center(4)+center(6))*.5,Math.min(r.height-24,lower+Math.min(r.height*.165,105)));
- if(miss)put(miss,Math.min(center(+$('.wnode.stop').dataset.n),pos(intents,0)[0]-16-miss.offsetWidth/2),upper);
- let html='';
- function wire(points,c,arrow=true){
-  const path=(d,k)=>{html+='<path class="'+k+'" d="'+d+'"/>'};
-  const near=(a,b,amount)=>a.map((v,i)=>v+Math.sign(b[i]-v)*amount);
-  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-  let d='M'+points[0];
-  for(let j=1;j<points.length-1;j++){
-   const a=points[j-1],b=points[j],z=points[j+1],rad=Math.min(13,dist(a,b)*.47,dist(z,b)*.47);
-   d+=' L'+near(b,a,rad)+' Q'+b+' '+near(b,z,rad)
-  }
-  const b=points.at(-1),a=points.at(-2);
-  d+=' L'+b;path(d,c);
-  if(c==='on')path(d,'pulse');
-  if(arrow){
-   const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]),[x,z]=near(b,a,6);
-   path('M'+[x+dy*3.5,z-dx*3.5]+' L'+b+' L'+[x-dy*3.5,z+dx*3.5],c+' tip')
-  }
- }
- const current=+$('.wnode[aria-current]').dataset.n;
- for(let n=1;n<10;n++){
-  const [x]=pos(nodes[n],1),[u]=pos(nodes[n+1],0);
-  wire([[x,y],[u-3,y]],n<current?'on':'next')
- }
- function detour(a,b,el,c){
-  const [x,start]=pos(nodes[a],.5,0),[end,finish]=pos(nodes[b],.5,0);
-  const [l,h]=pos(el,0),[u]=pos(el,1);
-  wire([[x,start],[x,h],[l-3,h]],c);
-  wire([[u,h],[end,h],[end,finish-4]],c)
- }
- detour(1,4,group,'fork');
- detour(4,6,produce,'fork');
- // The execution options are mutually exclusive and converge at 10.
- const [ix,iy]=pos(nodes[9],.5,0),[ox,oy]=pos(nodes[10],.5,0);
- const joinY=pos(intents,.5,0)[1]-Math.min(20,r.height*.041),bottom=pos(intents,.5,1)[1];
- for(const el of intents.children){
-  const [u,v]=pos(el,.5,1),middle=(iy+bottom)/2;
-  wire([[ix,iy],[ix,middle],[u,middle],[u,v+3]],'via');
-  wire([pos(el,.5,0),[u,joinY],[ox,joinY],[ox,oy-4]],'via')
- }
- const [f,g]=group.children;wire([pos(f,1),[pos(g,0)[0]-3,pos(f,1)[1]]],'fork');
- for(const [n,el] of [[2,f],[3,g]]){
-  const [,h]=pos(el,.5,1),[u,v]=pos(nodes[n],.5,0);
-  wire([[u,h],[u,v]],'fork',false)
- }
- if(qc.children.length===3&&loop){
-  const [x,h]=pos(nodes[7],.5,1),[back,human,pass]=qc.children;
-  for(const [el,c] of [[back,'warn'],[human,'human'],[pass,'pass']]){
-   const [u,v]=pos(el,.5,0);const mid=(h+v)*.5;
-   wire([[x,h],[x,mid],[u,mid],[u,v-3]],c)
-  }
-  const [pa,pb]=pos(pass,1),[u,v]=pos(nodes[8],.62,1);
-  wire([[pa,pb],[u,pb],[u,v+3]],'pass');
-  const [bx,by]=pos(back,.5,1),[lx,ly]=pos(loop,0),[ex]=pos(loop,1);
-  const [xx,yy]=pos(nodes[4],.5,1),[px,bot]=pos(nodes[8],.86,1);
-  wire([[bx,by],[bx,ly],[ex+2,ly]],'warn',false);wire([[lx,ly],[xx,ly],[xx,yy+3]],'warn');
-  const [mx,my]=pos(nodes[6],.22,1);wire([[mx,ly],[mx,my+3]],'warn');wire([[bx,ly],[px,ly],[px,bot+3]],'warn')
- }
- if(miss){const [u,v]=pos(miss,.5,1),[cx,cy]=pos(nodes[current],.5,0);wire([[u,v],[u,(v+cy)/2],[cx,(v+cy)/2],[cx,cy]],'human',false)}
- svg.innerHTML=html
 }
 function fit(){
  if(!board?.isConnected||!board.clientWidth)return;
  board.style.height=innerHeight+'px';
- const flow=$('.branch22');if(flow)flow.style.setProperty('--node-scale',Math.max(.62,Math.min(1,flow.clientHeight/560)).toFixed(3));
  const svg=$('#wwires');if(!svg||!flowView||!flowTopology)return;
- const r=svg.getBoundingClientRect(),nodes=Object.fromEntries([...board.querySelectorAll('[data-flow-id]')].map(el=>[el.dataset.flowId,el])),meta=Object.fromEntries(flowTopology.map(n=>[n.id,n]));
- if(!r.width||Object.keys(nodes).length!==flowTopology.length)return;
- const pos=(el,sx=.5,sy=.5)=>{const box=el.getBoundingClientRect();return [box.x-r.x+box.width*sx,box.y-r.y+box.height*sy]};
- const defs='<defs><marker id="warrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 1 L 8 5 L 0 9 z" fill="context-stroke"/></marker></defs>';
- let html='';
- function emit(d,state,rework=false){
-  if(state==='live')html+='<path class="wire live-base" d="'+d+'"/><path class="wire live" marker-end="url(#warrow)" d="'+d+'"/>';
-  else html+='<path class="wire '+state+'" marker-end="url(#warrow)" d="'+d+'"/>';
-  if(rework&&flowView.active)html+='<path class="wire rework-live" marker-end="url(#warrow)" d="'+d+'"/>'
+ const r=svg.getBoundingClientRect();if(!r.width)return;
+ const nodes=Object.fromEntries(flowTopology.map(n=>[n.id,n]));
+ const pos=(n,x,y)=>{const b=board.querySelector('[data-flow-id="'+n.id+'"]').getBoundingClientRect();return [Math.round(b.left-r.left+b.width*x),Math.round(b.top-r.top+b.height*y)]};
+ const colors={done:'#41e0aa',live:'#58f7c3',idle:'#50667d',fault:'#ff6075'};
+ let h='<defs>'+Object.entries(colors).map(([k,c])=>'<marker id="arr28'+k+'" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L9 5L0 10Z" style="fill:'+c+';stroke:none"/></marker>').join('')+'</defs>';
+ const wire=(d,kind,desc='')=>'<path d="'+d+'" class="wire w28 '+kind+'" data-link="'+desc+'" style="stroke:'+colors[kind]+'" marker-end="url(#arr28'+kind+')"/>';
+ const why=cause28();
+ const branch=/标记|绿幕|人物/.test(why)?'assetReaction':/音效|声音/.test(why)?'assetAudio':/底图|原图|主图/.test(why)?'assetBase':'';
+ const targetNode=flowTopology.find(n=>n.id===branch);
+ for(const [a,b] of flowEdges){
+  const from=nodes[a],to=nodes[b];if(!from||!to)continue;
+  const s=from.selected&&to.selected?flowView.states[to.stage-1]:'idle';
+  if(s==='fault'&&targetNode&&(from.stage===6&&from.id!==branch||to.stage===6&&to.id!==branch)){
+   h+=wire('M'+pos(from,1,.5)+' L'+pos(to,0,.5),'idle',a+'-'+b);continue
+  }
+  const kind=s==='done'?'done':s==='hold'||s==='fault'?'fault':s==='active'?'live':'idle';
+  const [x,y]=pos(from,1,.5),[u,v]=pos(to,0,.5),mid=(x+u)/2;
+  const d='M'+x+' '+y+' C'+mid+' '+y+' '+mid+' '+v+' '+(u-1)+' '+v;
+  if(kind==='live')h+='<path class="wire w28 base28" d="'+d+'"/>';
+  h+=wire(d,kind,a+'-'+b)
  }
- function link(a,b,state,vertical=false){
-  const start=pos(a,vertical?.5:1,vertical?1:.5),end=pos(b,vertical?.5:0,vertical?0:.5);
-  let d;if(vertical){const mid=(start[1]+end[1])/2;d='M'+start+' C'+start[0]+' '+mid+' '+end[0]+' '+mid+' '+end}
-  else{const mid=(start[0]+end[0])/2;d='M'+start+' C'+mid+' '+start[1]+' '+mid+' '+end[1]+' '+end}
-  emit(d,state)
- }
- const edgeState=n=>{const s=flowView.states[n-1];return s==='done'?'done':s==='fault'?(flowView.active?'live':'fault'):flowView.active&&s==='active'?'live':'idle'};
- const selected=n=>!n.route||(n.route==='dy'?['bgo','ktv'].includes(flowView.route):flowView.route==='xhs');
- for(const [from,to] of window.HIDFlow22.EDGES){
-  const state=selected(meta[from])&&selected(meta[to])?edgeState(meta[to].stage):'idle';
-  link(nodes[from],nodes[to],state,['quality','render','review'].includes(from)&&['render','review','publish'].includes(to))
- }
- if(flowView.failedStep){
-  const fromId=window.HIDFlow22.stageNodeId(flowView.failedStep,flowView.route),toId=window.HIDFlow22.stageNodeId(flowView.target,flowView.route),from=nodes[fromId],to=nodes[toId],same=from===to;
-  if(same){
-   const a=pos(from,1,.5),x=a[0]+72,d='M'+a+' C'+x+' '+(a[1]-70)+' '+x+' '+(a[1]+70)+' '+a;emit(d,'rework',true);
-   html+='<text class="rework-label" x="'+(a[0]+48)+'" y="'+(a[1]-54)+'" text-anchor="middle">返工至 '+esc(meta[toId].name)+'</text>'
-  }else{
-   const a=pos(from,.5,0),b=pos(to,.5,0),above=Math.max(38,Math.min(a[1],b[1])-170),d='M'+a+' C'+a[0]+' '+above+' '+b[0]+' '+above+' '+b;emit(d,'rework',true);
-   html+='<text class="rework-label" x="'+((a[0]+b[0])/2)+'" y="'+(above-9)+'" text-anchor="middle">返工至 '+esc(meta[toId].name)+'</text>'
+ const src=flowView.failedStep,back=window.HIDFlow22.faultTarget(t,src);
+ if(src&&back&&back<=src){
+  const find=i=>i===6&&targetNode?targetNode:flowTopology.filter(n=>n.selected&&n.stage===i).sort((a,b)=>b.y-a.y)[0];
+  const a=find(src),b=find(back);
+  if(a&&b){
+   const side=b.stage===6&&b.y<60;
+   const [x,y]=pos(a,.68,1),[u,v]=side?pos(b,1,.68):pos(b,.32,1);
+   const floor=Math.min(r.height-23,Math.max(y,v,r.height*.79)+Math.min(55,r.height*.095));
+   const lane=u+Math.max(10,Math.round(r.width*.012));
+   const start=a.stage===6&&a.y<60?'M'+pos(a,0,.7)+' H'+(pos(a,0,.7)[0]-12):'M'+x+' '+y;
+   h+=wire(start+' V'+floor+(side?' H'+lane+' V'+v+' H'+(u+1):' H'+u+' V'+(v+2)),'fault','return28');
+   h+='<text x="'+((x+u)/2)+'" y="'+(floor+16)+'" class="label28" text-anchor="middle">'+(flowView.active?'返工 ':'检查 ')+num(back)+'</text>'
   }
  }
- svg.innerHTML=defs+html
+ svg.innerHTML=h;
 }
 function nodeSummary(n){
  const name=steps[n-1]?.[0]||'节点',a=t?.auto,frame=t?.result?.meta?.frame_check,audioCheck=frame?.audio_check;
  const ai=n===4?(a?.ai?.status==='ready'?'已调用 · '+(a.ai.models?.copy||a.ai.model||'真实模型')+(a.ai.cached?.copy?' · 幂等复用':''):'本地兜底 · '+(a?.ai?.message||'未调用')):n===5?(a?.ai?.degraded?.storyboard?'本地兜底 · '+a.ai.degraded.storyboard:a?.storyboard_review?(a.storyboard_review.external_model?'已调用并复核 · '+(a.ai.models?.storyboard||''):'本地规则'):a?.ai?.status==='ready'?'已调用':'本地兜底'):n===7?(a?.quality?.ai_review?'本地规则 + AI 结构化复核 · '+(a?.ai?.models?.quality||''):'本地机器规则'+(a?.ai?.degraded?.quality?' · AI 已降级':'')):'不适用';
- let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'人工终审、暂停、草稿与发布确认在手机后段；总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.auto_receipt?.note||t?.receipts?.[0]?.note||'没有平台发布成功回执'})[n]||'';
+ let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'1 号机只读预检 · 总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.auto_receipt?.note||t?.receipts?.[0]?.note||'没有平台发布成功回执'})[n]||'';
  const failure=t?.auto?.error||t?.reason||'';
  const body='<section class="wnode-summary"><dl><dt>任务名</dt><dd>'+esc(t?.copy?.title||'尚未创建')+'</dd><dt>状态</dt><dd>'+esc(t?.state||'待创建')+'</dd><dt>有没有调 AI</dt><dd>'+esc(ai)+'</dd><dt>结果摘要</dt><dd>'+esc(summary)+'</dd></dl>'+(failure?'<p class="wfailure">失败原因：'+esc(failure)+'</p>':'')+'</section>';
  modal(num(n)+'　'+name,body,(!t?btn('新建任务','new','accent'):'')+(a&&['failed','blocked'].includes(a.status)?btn('重新自动跑','auto_retry','accent'):'')+(t?btn('完整日志 / 二级页','nodefull:'+n):'')+btn('关闭','close','accent'),'drawer')
 }
 function openNode(n){
- if(!t)return startConfig();
+ if(!t)return inspect28('start');
  if(n===2)return branch('platform');if(n===3)return branch('board');
  if(n===10)return feedback();
- if(t.auto?.enabled)return autoDetails();
+ if(t.auto?.enabled){const node=flowTopology.find(el=>el.stage===n&&el.selected);return node?inspect28(node.id):focus28()}
  const index=stepNo.indexOf(n);return index>=0?step(index):autoDetails()
 }
+let soundFilter={page:0,q:'',pool:''};
+const poolNames={approved:'可自动匹配',review:'暂不匹配',blocked:'已排除'};
 async function audioLibrary(){
- const x=await api('audio');
- const rows=x.items.slice(0,12).map(z=>'<button type="button" class="wrow" data-wf="audio_item:'+z.sha+'"><b>'+esc(z.name)+'</b><small>'+esc(z.emotion||'情绪待定')+' · '+esc(z.sound_type||'类型待定')+' · '+esc(z.duration||0)+' 秒</small><em>'+esc(({approved:'正式池',review:'待复核',blocked:'禁用'})[z.pool_status]||z.pool_status)+'</em></button>').join('');
+ const x=await api('audio?'+new URLSearchParams(soundFilter));
+ soundFilter.page=x.page;
+ const rows=x.items.map(z=>'<button type="button" class="wrow" data-wf="audio_item:'+z.sha+'"><b>'+esc(z.name)+'</b><small>'+esc(z.emotion||'情绪待定')+' · '+esc(z.event||z.sound_type||'类型待定')+' · '+esc(z.duration||0)+' 秒</small><em>'+esc(poolNames[z.pool_status]||z.pool_status)+'</em></button>').join('');
  const archives=x.archives.map(z=>'<article class="warchive"><b>'+esc(z.name)+'</b><small>'+(z.size/1024/1024).toFixed(1)+' MB · '+esc(z.note)+' · 音频条目 '+z.audio_entries+'</small></article>').join('');
- modal('06　独立音效库',note('目录：'+x.source)+'<div class="waudio-count"><span>正式池 '+x.counts.approved+'</span><span>待复核 '+x.counts.review+'</span><span>禁用 '+x.counts.blocked+'</span></div>'+note(x.rule)+'<p class="wsafety">当前已接入真实模型的“结构化语义复核”，但没有可证明的音频多模态监听接口；不会把文字模型包装成已经听过音频。正式池仍由本地完整解码、声学指标、AI标签和授权共同决定。</p>'+(rows||note('当前目录没有可直接读取的散音频文件。'))+title('压缩包登记 · 不自动解压')+(archives||note('无压缩包')),btn('重新扫描音效','audio_scan','accent')+btn('关闭','close'),'drawer')
+ const nav=btn('上一页','soundprev','',!x.page)+btn('下一页','soundnext','',(x.page+1)*24>=x.filtered);
+ modal('06　独立音效库 · '+x.files+' 条',note((x.scope?.batch?'抖音商用授权 · 本机 YAMNet 实听 · '+x.scope.batch:x.source))+
+ '<div class="waudio-count"><span>可匹配 '+x.counts.approved+'</span><span>暂缓 '+x.counts.review+'</span><span>已排除 '+x.counts.blocked+'</span></div>'+
+ group(field('文件名、声音事件或情绪','soundQuery',soundFilter.q),sel('匹配状态','soundPool',soundFilter.pool,[['','全部'],...Object.entries(poolNames)]))+
+ btn('筛选','soundfind','accent')+note('共 '+x.filtered+' 条 · 第 '+(x.page+1)+' / '+Math.max(1,Math.ceil(x.filtered/24))+' 页')+nav+(rows||note('暂无符合条件的音效'))+
+ note(x.rule)+(archives?'<details><summary>来源压缩包</summary>'+archives+'</details>':''),btn('复查本批文件','audio_scan')+btn('关闭','close'),'drawer')
 }
 async function audioItem(sha){
- const x=await api('audio'),z=x.items.find(v=>v.sha===sha);if(!z)throw Error('音效已变化，请重新扫描');
- modal('06　音效详情',title(z.name)+'<dl class="waudio-meta"><dt>状态</dt><dd>'+esc(z.pool_status)+'</dd><dt>情绪 / 类型</dt><dd>'+esc((z.emotion||'待定')+' / '+(z.sound_type||'待定'))+'</dd><dt>时长 / 音量</dt><dd>'+esc(z.duration)+' 秒 / '+esc(z.rms_db)+' dB</dd><dt>AI 置信度</dt><dd>'+esc(z.confidence||0)+'</dd><dt>人声 / 音乐</dt><dd>'+esc(String(z.has_voice)+' / '+String(z.has_music))+'</dd><dt>AI 方式</dt><dd>结构化语义复核，不伪称听过音频</dd></dl>'+note((z.notes||[]).join('\n'))+sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),btn('保存授权','audio_rights:'+z.sha)+btn('AI 结构化复核','audio_ai:'+z.sha,'accent')+btn('返回音效库','audio'),'drawer')
+ const z=(await api('audio?sha='+encodeURIComponent(sha))).items[0];if(!z)throw Error('音效已变化，请重新扫描');
+ modal('06　音效详情',title(z.name)+(z.stale?note('源文件已变化'):'<audio controls preload="none" style="width:100%" src="'+esc(base+'audio/play/'+sha)+'"></audio>')+
+ '<dl class="waudio-meta"><dt>状态</dt><dd>'+esc(poolNames[z.pool_status])+'</dd><dt>情绪 / 类型</dt><dd>'+esc((z.emotion||'待定')+' / '+(z.sound_type||'待定'))+'</dd><dt>时长 / 音量</dt><dd>'+esc(z.duration)+' 秒 / '+esc(z.rms_db)+' dB</dd><dt>声音事件 / 分数</dt><dd>'+esc(z.event||'未实听')+' · '+esc(z.confidence||0)+'</dd><dt>疑似人声 / 音乐</dt><dd>'+esc([z.has_voice,z.has_music].map(i=>i==null?'未知':i?'是':'否').join(' / '))+'</dd></dl>'+
+ note(z.proof||'无批次依据')+note(z.batch?'情绪由声音事件和文件名映射。分数仅代表声音事件。':'旧版文字标签')+note((z.notes||[]).join('\n'))+sel('授权状态','rights',z.rights,['待核对','仅内部','已核对']),btn('保存授权','audio_rights:'+z.sha)+(z.batch?'':btn('AI 结构化复核','audio_ai:'+z.sha,'accent'))+btn('返回音效库','audio'),'drawer')
 }
 async function audioAI(sha){
- const x=await api('audio'),item=x.items.find(v=>v.sha===sha);if(!item)throw Error('音效已变化');
+ const x=await api('audio?sha='+encodeURIComponent(sha)),item=x.items.find(v=>v.sha===sha);if(!item)throw Error('音效已变化');
  const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');if(status.state!=='ready')throw Error(status.message||'真实模型未就绪');
  const result=await withTimeout(window.HIDAgentModel.tagAudio(item),95000,'音效AI结构化复核');
  await api('audio/tag',{sha,report:result.value,model:result.model});return audioItem(sha)
@@ -273,13 +179,13 @@ function startConfig(){
  modal('开始 · 真实功能入口',title('从主画布选择平台')+'<div class="wstartchoices">'+btn('抖音：选择 BGO / 商务 KTV','douyin:routes','accent')+btn('小红书：独立图文','xhs:route')+'</div>'+title('辅助配置 · 第二页')+'<div class="wstartgrid">'+
  '<article><b>任务队列</b><p>查看当前任务、历史任务和失败队列。</p>'+btn('打开任务队列','queue')+'</article>'+
  '<article><b>状态落盘</b><p>查看真实步骤、阶段、尝试次数和排除组合。</p>'+btn('查看持久状态','checkpoint')+'</article>'+
- '<article><b>断点续跑</b><p>读取当前任务检查点；不会重复已完成步骤。</p>'+btn('查看续跑状态','checkpoint')+'</article></div>'+note('主画布只保留生产链路。前段自动完成不代表已发布，手机人工后段仍保留终审、暂停、草稿和发布确认。'),btn('高级手动分步（旧稿兼容）','manual_start')+btn('返回主画布','close','accent'))
+ '<article><b>断点续跑</b><p>读取当前任务检查点；不会重复已完成步骤。</p>'+btn('查看续跑状态','checkpoint')+'</article></div>'+note('主画布只保留生产链路。三选一自动验收只到本机，不操作手机。'),btn('高级手动分步（旧稿兼容）','manual_start')+btn('返回主画布','close','accent'))
 }
 function douyinRoutes(){
- modal('抖音 · 第二页选择业务',note('这里只选择抖音业务板块，不再显示独立“平台选择”节点。BGO 与商务 KTV 使用各自底图目录和话术；选择会新建任务，不改写已有任务。')+'<div class="wroutes wroutes-two">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+'</div>'+note('BGO：酒吧底图＋我／姐妹情景话术。商务 KTV：包房底图＋队长／女孩独立话术。选择后前段自动执行，人工终审与发布确认仍在手机后段。'),btn('返回主画布','close','accent'))
+ modal('抖音 · 第二页选择业务',note('这里只选择抖音业务板块，不再显示独立“平台选择”节点。BGO 与商务 KTV 使用各自底图目录和话术；选择会新建任务，不改写已有任务。')+'<div class="wroutes wroutes-two">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+'</div>'+note('BGO：酒吧底图＋我／姐妹情景话术。商务 KTV：包房底图＋队长／女孩独立话术。选择后自动生产，仅做本机验收。'),btn('返回主画布','close','accent'))
 }
 function xhsRoute(){
- modal('小红书 · 独立图文路线',note('小红书不进入 BGO／商务 KTV 分叉，不使用双绿幕或独立音效轨。')+'<div class="wroutes wroutes-one">'+routeCard('xhs','')+'</div>'+note('选择后使用独立文案、独立目录图片和人物标记；发布回传不代表公开发布成功。'),btn('返回主画布','close','accent'))
+ modal('小红书 · 独立图文路线',note('单张照片匹配人物与背景，正文 50–70 字，另附五个话题。添加身高和兴趣两条原生标记。未核实的人物信息仅作测试示例。')+'<div class="wroutes wroutes-one">'+routeCard('xhs','')+'</div>'+note('选择后使用独立文案、独立目录图片和人物标记；发布回传不代表公开发布成功。'),btn('返回主画布','close','accent'))
 }
 function checkpoint(){if(!t)return queue();return t.auto?autoDetails():nodeSummary(1)}
 function branch(k){
@@ -299,13 +205,13 @@ function utilities(k){
   for(const x of state.counts)roles.set(x.role,(roles.get(x.role)||0)+x.n);
   return modal('D 盘素材仓',note('只读取原文件路径。点分类查看素材，按需管理标签和分配。')+'<div class="wgroup">'+[...roles].map(([role,n])=>btn(role+'　'+n.toLocaleString(),'warehouse:'+role)).join('')+'</div>'+note(state.root),btn('质量分级','quality')+btn('管理素材','warehouse','accent'))
  }
- if(k==='help')return modal('真实功能流水线',title('F22 · 分支汇流与第二页路线选择')+note('主画布不再显示独立“平台选择”模块。开始直接连接抖音和小红书；抖音点击后在第二页选择 BGO 或商务 KTV。路线底图、话术、图文和标记独立出线并汇入文案，AI 模型单独显示。素材子项汇流到质量门，再进入渲染、手机人工后段与发布回传。所有状态和返工仍来自真实任务，未启动为灰蓝，运行中为蓝白电流，已通过为青绿，故障为红色。')+title('04–07　自动内容生产')+note('三路线仍严格分开。抖音使用双角色四情绪绿幕；有合格独立音效时按角色情绪轮换并替换对应原声，无合格音效则保留原分时音效。小红书只走独立图文且永远无音轨。')+title('08　本地机器验片')+note('逐帧和音轨完整解码，检查首末帧、绿幕覆盖、有效音量、静音、削波及前景音效冲突。接口报错会标红并写出具体接口，失败不会显示为100%完成。')+title('09–10　人工后段边界')+note('人工终审、暂停、存草稿、发布确认留在手机端后段；10 的本地回传不是平台发布。'),btn('知道了','close','accent'))
+ if(k==='help')return modal('F29 · 使用说明',title('三选一，自动生产')+note('默认仅本机。点击模式可为下一条选择 1 号机仅准备或私密发布，点击顶部路线后生效。')+note('顶部选择小红书、抖音 BGO 或商务 KTV。文案、分镜、素材、机器质检和渲染会依次运行，点击节点查看证据。')+title('声音与画面')+note('抖音按剧本分配单人或双人，拟人及旁白用本机配音。底图和绿幕静音，只用一个授权音效。小红书只生成单图。本机模型检查实际成片。')+title('本机与平台进度')+note('本机完成到 80%，09 展示只读预检，10 仅在平台回执核验成功后完成。当前不发送手机指令。'),btn('知道了','close','accent'))
 }
-const receiptNames={queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
-function receiptLabel(x){return receiptNames[x.state]||'待核实 · '+x.state}
+const receiptNames={local_checked:'本机验收，未发布',queued:'排队中',submitted:'等待执行回执',simulated:'试运行完成，未发布',prepared:'已准备，未提交',verified:'作品已核验',unknown:'结果不明，请勿重发',review:'待人工核对',failed:'执行失败',cancelled:'已取消',skipped:'已跳过'};
+function receiptLabel(x){return x.supplement?.note||receiptNames[x.state]||'待核实 · '+x.state}
 function passInfo(){
  if(!t)return start();
- if(t.auto?.enabled)return autoDetails();
+ if(t.auto?.enabled){const node=flowTopology.find(el=>el.stage===n&&el.selected);return node?inspect28(node.id):focus28()}
  const n=t.package?10:stepNo[stage()],next=steps[n-1];
  const body=[[7,'内容质检','核对画面、文案、授权及标记'],[8,'渲染与验片','输出成品后填写验片意见'],[9,'试运行与交接','选择执行意向并人工确认']].map(([i,name,info])=>'<article class="wshot"><b>'+num(i)+'　'+name+'　·　'+(n>i?'已完成':n===i?esc(t.state):'待处理')+'</b>'+note(info)+'</article>').join('');
  modal('通过交接',note('当前进度　'+t.state+'。请按顺序完成检查，交接只会生成待确认稿。')+body,btn('进入 '+num(n)+' '+next[0],next[1],'accent'))
@@ -409,25 +315,67 @@ async function qualityBoard(){
  const list=x.items.map(z=>'<button type="button" class="wrow wgradeitem" data-wf="reviewitem:'+esc(z.sha)+'"><b>'+esc(z.name)+'</b><small>'+esc(z.role+' / '+(z.scope||'公共素材')+' · '+z.quality_source)+'</small><em>'+esc(z.quality_label)+'</em><span>'+esc(z.review)+'</span></button>').join('');
  modal('素材质量分级',note('按内容指纹去重，共 '+x.total_unique+' 项；未分级 '+x.unrated+' 项。未分级不等于可用。原始素材不移动、不删除。')+'<div class="wgrades">'+cards+'</div>'+title('已分级清单')+(list||note('尚无分级记录'))+note('点击条目可定位到素材仓；保存分级需人工确认。禁用项会被固定匹配排除，待复核项仅作内部试样并保留质检提示。'),btn('关闭','close','accent'),true)
 }
+function evidence(){
+ const av=t.result?.meta?.frame_check?.perception,check=t.preflight,ai=t.auto?.ai||{},phone=state.phone_preflight;
+ const text=Object.entries({copy:'文案',storyboard:'分镜',quality:'质检'}).map(([k,n])=>n+'　'+(ai.status==='ready'&&!ai.degraded?.[k]&&ai.models?.[k]?ai.models[k]+(ai.cached?.[k]?' · 缓存':''):'本地规则')).join('\n');
+ let html=title('三项 AI 分工')+note(text);
+ if(av){
+  const scenes=av.vision.candidates||[...new Set(av.vision.frames.map(f=>f.matches[0].label))];
+  html+=title('成片视听检查')+note('CLIP · '+av.vision.frames.length+' 帧 · 可能场景 '+scenes.join('、'))+
+   note(av.audio_applicable?'YAMNet · '+av.audio.map(a=>(a.role||'前景')+' '+a.top[0].label+' / '+a.rms_db+' dB').join('　'):'小红书单图，无音轨')+
+   (av.warnings.length?note(av.warnings.join('\n')):'')+note(av.scope)
+ }
+ if(check)html+=title('09　只读预检 · '+check.checked_at.slice(5,19).replace('T',' '))+note(check.policy)+note(check.blockers.join('\n')||'本机检查通过');
+ if(phone)html+=note('当前 1 号机 '+(phone.phone?'在线':'无心跳')+' · 控制板 '+(phone.board?'在线':'无心跳')+' · '+(phone.ops==='manual'?'全局转人工':phone.ops));
+ return html
+}
+function script26(){
+ const z=t?.script;
+ if(!z)return t?.platform==='xhs'?title('图片标记')+note((t.tags||[]).join('  /  '))+note(t.example?'示例资料，限本机预览':'预览图含标记，交接用干净底图。手机端逐条核对文字和圆点。'):'';
+ return title(z.form+(z.uncertain?' · 待确认':'')+' · '+z.seconds+' 秒')+
+ note(z.actors.join(' / ')+'　'+z.entry+'　'+z.style)+note(z.reason)+
+ (t.timeline||[]).map((v,i)=>note(v.at+'s　'+v.role+'　'+v.text+'　'+z.expressions[i]+' / '+z.actions[i])).join('')+
+ note((z.speech==='反应'?'纯反应，无人声':z.speech+' · 本机配音')+'　'+z.cue_at+'s 主体音效 · 无 BGM')
+}
+function stageBtn(){
+ return t.package?btn('查看待确认稿','package','accent'):t.state==='内部已完成'&&!t.result_error&&(t.script||t.platform==='xhs')?btn('交接预检','stage26','accent'):''
+}
+function stageDialog(){
+ modal('09　交接预检',title(t.copy.title)+note('只生成待确认稿，不下发、不上传。使用授权、人物和成品指纹会重新核对。')+
+ note('本机验收时记录　'+(t.preflight?.blockers?.join('、')||'待实时核对'))+
+ group(sel('目标设备','target26',0,[[0,'请选择'],...(state.devices||[]).filter(n=>[1,2].includes(n)).map(n=>[n,n+' 号机'])]),sel('允许的后续操作','mode26','prep',[['prep','仅准备'],['private','私密提交，仍需单独确认']]))+
+ note('已交接版本只读，待确认稿内须再次核对版本、账号和设备。小红书坐标为预览参考，标记由手机应用放置。'),
+ btn('返回','inspect:review')+btn('转为待确认稿','stage26go','accent'))
+}
 function autoDetails(){
  if(!t?.auto)return startConfig();
  const a=t.auto,report=a.quality||{};
- const chain=Array.from({length:9},(_,i)=>{const n=i+2,done=(a.step||1)>n||['awaiting_review','completed'].includes(a.status);return '<article class="wautoevent '+(done?'done':(a.step||1)===n?'now':'')+'"><b>'+num(n)+'　'+esc(steps[n-1][0])+'</b><span>'+esc(done?'已完成':(a.step||1)===n?(a.error||a.message):'等待前序节点')+'</span></article>'}).join('');
+ const chain=Array.from({length:9},(_,i)=>{
+  const n=i+2,s=flowView.states[n-1],done=s==='done',label=n===7?'自动质检':n===9?'手机预检':steps[n-1][0];
+  const detail=done?'已完成':s==='fault'?(t.result_error||a.error||'已受阻'):n===9&&t.preflight?'只读 · 未下发':n===10?'未收到平台回执':s==='active'?'执行中':'待处理';
+  return '<article class="wautoevent '+(done?'done':n===flowView.current?'now':'')+'"><b>'+num(n)+'　'+esc(label)+'</b><span>'+esc(detail)+'</span></article>'
+ }).join('');
  const coverage=t.result?.meta?.frame_check?.green_coverage||[];
- modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?.meta?.frame_check?.audio_check?note('音频本地质检：'+t.result.meta.frame_check.audio_check.metrics.rms_db+' dB · '+t.result.meta.frame_check.audio_check.segments.length+' 个分时前景段；AI 未伪称听过音频'):'')+(t.sound_effects?.length?note('独立音效：'+t.sound_effects.map(x=>x.label+'／'+x.name).join('；')):note('独立音效：无合格匹配，保留绿幕分时自带音效'))+(t.result?btn('打开 10 本地回传','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(a.message||'')+note('AI：'+((a.ai?.status==='ready'?'已自动复核 · '+Object.values(a.ai.models||{copy:a.ai.model||''}).join(' / '):'本地规则兜底 · '+(a.ai?.message||'模型不可用'))))+(a.ai?.degraded?.storyboard?note('05 分镜降级：'+a.ai.degraded.storyboard):'')+(a.ai?.degraded?.quality?note('07 复核降级：'+a.ai.degraded.quality):'')+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),(['blocked','failed'].includes(a.status)?btn('失败队列重新自动跑','auto_retry','accent'):'')+btn('AI 台账','ai:runs')+btn('AI 设置','ai:config')+btn('关闭','close'),true)
+ modal('自动整链 · '+t.copy.title,'<div class="wsplit"><section>'+(t.result_error?note(t.result_error):t.result?showMedia(true):'<div class="wautoposter"><b>'+esc(a.progress||0)+'%</b><span>'+esc(a.message||'等待调度')+'</span></div>')+script26()+note(t.result?.path||'成品尚未生成')+(coverage.length?note(coverage.map(x=>(x.label||'绿幕')+'：'+x.from+'–'+x.to+' 秒，'+(x.covers_last_frame?'覆盖末帧':'未覆盖末帧')+(x.pad_mode==='freeze'?'，末帧冻结补齐':'')).join('\n')):'')+(t.result?.meta?.frame_check?.audio_check?note('音频本地质检：'+t.result.meta.frame_check.audio_check.metrics.rms_db+' dB · '+t.result.meta.frame_check.audio_check.segments.length+' 个分时前景段'):'')+(t.sound_effects?.length?note('独立音效：'+t.sound_effects.map(x=>x.label+'／'+x.name).join('；')):note(t.platform==='xhs'?'独立图文，禁止音轨':'未使用独立音效，保留分时原声'))+evidence()+stageBtn()+(t.result?btn('查看回执','feedback','accent'):'')+'</section><section>'+title((t.platform==='xhs'?'小红书独立图文':t.board)+' · 第 '+(a.attempt||1)+' 次执行')+note(t.receipts?.length?receiptLabel(t.receipts[0]):t.preflight?a.message:'历史或进行中任务，发布状态以平台回执为准')+(a.ai?.status==='ready'?'':note(a.ai?.message||'使用本地规则'))+(a.ai?.degraded?.storyboard?note('05 分镜降级：'+a.ai.degraded.storyboard):'')+(a.ai?.degraded?.quality?note('07 复核降级：'+a.ai.degraded.quality):'')+(a.error?note('最近异常：'+a.error):'')+chain+title('机器质量门 · 不等人工')+(report.issues?issueList(report.issues):note('尚未进入机器质量门。'))+note((t.match_notes||[]).join('\n'))+'</section></div>'+title('最近任务记录')+t.log.slice(0,18).map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),((t.result_error||['blocked','failed'].includes(a.status))?btn('重新自动生成','auto_retry','accent'):'')+btn('AI 台账','ai:runs')+btn('AI 设置','ai:config')+btn('关闭','close'),true)
 }
 async function withTimeout(promise,ms,label){
  let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+'超时，已自动降级')),ms)})])}finally{clearTimeout(timer)}
 }
-async function createAuto(platform,board){
+async function createAuto(platform,board,fromTop=false){
+ if(armed29&&!fromTop)throw Error('已选择真机模式，请使用顶部路线按钮，或切回本机模式');
+ const once=armed29;armed29=null;
+ if(once){draw();if(Date.now()>once.deadline)throw Error('单次执行方式已过期，请重新选择')}
+ token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
+ const target=platform==='xhs'?'小红书':board;
+ if(!dlg.open)modal('自动生产 · '+target,title('正在准备文案、分镜与素材')+note(once?'本次使用 1 号机 · '+(once.mode==='private'?'仅自己可见发布':'仅准备'):'运行期间自动检查成片与 1 号机状态。本次仅在本机生成，不下发手机。'),'');
  const payload={op:'create',auto:true,platform,qty:1,token};if(platform==='dy')payload.board=board;
  const err=$('.werror');if(err)err.textContent='正在自动写文案并执行 AI 复核，无需中途确认…';
  try{
-  const status=await withTimeout(window.HIDAgentModel.status(),12000,'模型状态检查');
-  if(status.state!=='ready')throw Error(status.message||'真实模型未就绪，使用本地自动文案');
-  const seed={client_id:token,board:platform==='xhs'?'BGO':board,platform,length:5.5,split:2.3,copy:{},layers:[],tags:[]};
-  const generated=await withTimeout(window.HIDAgentModel.generateAll(seed,null,async(input,external)=>agentApi(external?'model-shadow':'shadow',{board:seed.board,platform,length:5.5,split:2.3,...input})),240000,'AI文案与复核');
-  if(!generated.result.storyboard?.approved)throw Error('分镜未通过本路线台词与时间线复核，已自动使用本地合格分镜');
+  const ctx=await withTimeout(api('context?'+new URLSearchParams({platform,board:board||''})),12000,'读取场景');
+  payload.base_sha=ctx.base_sha;
+  const seed={context:{scene:ctx.scene,foreground:ctx.foreground,variation:ctx.variation},client_id:token,board:platform==='xhs'?'BGO':board,platform,length:5.5,split:2.3,copy:{},layers:[],tags:[]};
+  const generated=await withTimeout(window.HIDAgentModel.generateAll(seed,null,async(input,external)=>agentApi(external?'model-shadow':'shadow',{base_sha:ctx.base_sha,board:seed.board,platform,length:5.5,split:2.3,...input})),240000,'AI文案与复核');
+  if(!generated.result.storyboard?.approved){generated.degraded.storyboard='固定时间线重建';generated.degraded.quality='改用本地质量规则'}
   payload.candidate=generated.result.copy.copy;
   const modelIssues=(generated.result.quality?.issues||[]).filter(x=>x.source==='model');
   payload.ai_bundle={};
@@ -436,8 +384,8 @@ async function createAuto(platform,board){
   payload.ai={status:'ready',model:generated.model,models:generated.models,degraded:generated.degraded,
               runs:generated.runs,cached:generated.cached,
               message:'04 文案已由真实模型生成；05／07 按各自结果继续或明确降级，详情见 AI 台账'};
- }catch(error){window.HIDAgentModel.cancel();payload.ai={status:'local_fallback',message:(error.message||String(error)).slice(0,240)}}
- const r=await action(payload);if(dlg.open)dlg.close();await refresh(r.id);followAuto()
+ }catch(error){window.HIDAgentModel?.cancel?.();payload.ai={status:'local_fallback',message:(error.message||String(error)).slice(0,240)}}
+ const r=once?await api('dispatch29',{...payload,ticket:once.ticket,mode:once.mode}):await action(payload);if(dlg.open)dlg.close();await refresh(r.id);followAuto()
 }
 async function retryAuto(){
  const err=$('.werror');await api('scan',{});
@@ -454,19 +402,118 @@ function followAuto(){
  clearInterval(autoPoll);
  autoPoll=setInterval(async()=>{
   if(lock||autoBusy||!t?.auto)return;
-  if(!['queued','running','retrying'].includes(t.auto.status)){clearInterval(autoPoll);return}
+  if(!pending29()){clearInterval(autoPoll);return}
   autoBusy=true;
-  try{await refresh(t.id);if(!['queued','running','retrying'].includes(t?.auto?.status))clearInterval(autoPoll)}catch(e){clearInterval(autoPoll);fault(e)}finally{autoBusy=false}
+  try{await refresh(t.id);if(!pending29())clearInterval(autoPoll)}catch(e){clearInterval(autoPoll);fault(e)}finally{autoBusy=false}
  },1200)
 }
-function feedback(){
- if(!t)return startConfig();
- const receipts=[...(t.auto_receipt?[t.auto_receipt]:[]),...(t.receipts||[])];
- modal('10　发布回传',title(t.copy.title)+note(t.auto_receipt?'前段已自动完成本机内部回传；这不是平台发布成功。人工终审、暂停、存草稿和发布确认在手机端后段执行。':t.package?'已交接待确认稿，发布结果请核对下方回执。':'尚未交接待确认稿。完成质检、渲染和验片后，在第 09 步选择执行方式。')+
- title('本稿回执 · '+receipts.length)+(receipts.map(x=>'<article class="wshot"><b>'+esc(receiptLabel(x))+'　'+esc(({dry_run:'试运行',live:'实机',...modes})[x.mode]||x.mode)+'</b>'+note(x.run_at+'　'+(x.device_id?x.device_id+' 号机':'仅本机')+'　'+x.run_id)+(x.note?note(x.note):'')+'</article>').join('')||note('尚无手机回执'))+
- title('任务记录')+t.log.map(x=>note(x.ts.slice(5,19).replace('T',' ')+'　'+(ops[x.action]||x.action)+'　'+x.info)).join(''),
- btn('刷新回执','receipt')+(t.auto?btn('查看自动整链','auto:detail','accent'):t.package?btn('查看待确认稿','package','accent'):btn('查看执行方式','step:6','accent')))
+
+function hub28(k){
+ const options={
+  asset:['素材管理',['按分类查看','inventory'],['文件与标签','warehouse'],['质量分级','quality']],
+  ai:['AI 设置与记录',['模型与分工','ai:config'],['任务调用记录','ai:runs'],['文案建议','advice:copy'],['分镜建议','advice:storyboard']],
+  history:['发布历史',['真机回执','qa27'],['全部稿件记录','records']],
+  more:['更多工具',['旧稿样品库','stories'],['内容复核','wb'],['手动任务','manual_start'],['旧版工作台','old'],['使用说明','help']]
+ }[k];
+ const [heading,...items]=options;
+ return modal(heading,'<div class="opts28">'+items.map(([name,key])=>btn(name+'　↗',key)).join('')+'</div>'+note(k==='history'?'本稿记录请点图中的 10。真机验收单列私密发布和补核验。':k==='more'?'仅在处理历史任务时使用旧版工作台。':'请选择需要查看的项目。'),btn('关闭','close'))
 }
+function focus28(){
+ const step=issue28()||flowView.current;
+ const list=flowTopology.filter(n=>n.stage===step&&n.selected);
+ const sub=/标记/.test(cause28())?'assetReaction':/音效/.test(cause28())?'assetAudio':'';
+ return inspect28((list.find(n=>n.id===sub)||list[0]||flowTopology[0]).id)
+}
+function inspect28(id){
+ const n=flowTopology.find(v=>v.id===id);if(!n)return;
+ const i=n.stage,route=flowView.route,x=route==='xhs',current=t&&n.selected;
+ const head=num(i)+'　'+n.name;
+ const lane={douyin:'抖音支持 BGO 和商务 KTV，输出视频。',xhs:'小红书使用单张照片、双标记和图文配文。',bgo:'抖音 BGO 使用酒吧、排练等场景素材。',ktv:'商务 KTV 使用包房场景和独立话术。',photo:'先确定参考照片，再按人物和背景生成配文。'};
+ if(!current&&id!=='start')return modal(head,note(lane[id]||'创建任务后，这里会显示本步骤的真实输入和结果。')+note(t?'当前任务未选这条路线。切换路线请从顶部新建任务，原稿会保留。':'请在顶部选择小红书、抖音 BGO 或商务 KTV。'),btn('返回流水线','close'));
+ const a=t?.auto||{},r=status28(),s=flowView.states[i-1],isFault=issue28()===i,pre=t?.preflight||{},frame=t?.result?.meta?.frame_check||{},body=t?.copy||{},layers=t?.layers||[],q=a.quality||{},tags=t?.tags||[],ai=a.ai||{},timeline=t?.timeline||[],dev=pre.device||{},blockers=pre.blockers||[];
+ const row=(k,val)=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(val==null||val===''?'暂无数据':val)+'</dd></div>';
+ const aiInfo=k=>a.roles?.[k]?.used==='本地备用'?'本地备用 · '+a.roles[k].reason:ai.degraded?.[k]?'本地处理 · '+ai.degraded[k]:ai.status==='ready'&&ai.models?.[k]?ai.models[k]+(ai.cached?.[k]?' · 复用':''):ai.status==='ready'&&k==='copy'?ai.model||'模型已返回':'本地规则'+(ai.message?' · '+ai.message:'');
+ const name=route==='xhs'?'小红书图文':route==='ktv'?'抖音 · 商务 KTV':'抖音 · BGO';
+ const history=r?.supplement?.note||r?.error||r?.note||t?.auto_receipt?.note;
+ const lines=list=>list.filter(Boolean).join('\n');
+ let info='',bottom='',extra='',stageState=stateNames[s];
+ if(i===1){
+   info=row('输入',t?name:'从顶部选择一个生产路线')+row('当前稿件',body.title)+row('任务编号',t?.id)+row('创建时间',t?.created?.replace('T',' ').slice(0,19))+row('任务进度',t?.state||'等待创建')+row('生产尝试',a.attempt?a.attempt+' / '+a.max_attempts:'未进入自动制作');
+   bottom=btn('任务队列','queue')+(t?.auto?btn('任务详情','auto:detail'):'')
+ }else if(i===2){
+   info=row('输入',name)+row('平台',x?'小红书':'抖音')+row('输出类型',x?'静态图文 · JPG':'竖屏视频 · MP4')+row('目标设备',t.device? t.device+' 号机':'未交接')+row('说明',lane[id]);
+ }else if(i===3){
+   info=row('输入',name)+row('匹配规则',lane[id])+row(x?'参考图指纹':'业务目录',x?a.context_sha?.slice(0,16):t.folder||t.board)+row('最终底图',layers[0]?.name||'等待 06 匹配')+(x?row('配文依据',t.caption_basis||'尚未确定')+row('原图一致性',!layers.length?'未选图':a.scene_aligned?'与参考图一致':t.caption_sha===layers[0]?.sha?'已按实际选图重新配文':'需核对场景'):'');
+   if(x&&layers.length)extra='<div class="wmedia">'+play(layers[0])+'</div>'
+ }else if(i===4){
+   info=row('输入',name)+row('生成方式',x&&t.caption_basis?t.caption_basis:t.copy_origin?lines([t.copy_origin.kind+' · 第 '+t.copy_origin.rev+' 稿',t.copy_origin.reason]):aiInfo('copy'))+row('标题',body.title)+row('正文',body.body||body.parts?.join('\n'))+(x?row('正文长度',Array.from((body.body||'').trim()).length+' 字，话题另计'):row('剧本形式',t.script?.form||body.dialogue));
+   if(!x&&body.story30){
+     const z=body.story30;
+     info+=row('剧本',z.id+' · '+z.genre+' · '+z.tone)+row('情绪变化',z.emotion)+row('建议话题',(z.topics||[]).map(k=>'#'+k).join(' '));
+   }
+   bottom=btn('文案建议','advice:copy')
+ }else if(i===5){
+   if(x)info=row('图片',layers[0]?.name||'等待素材匹配')+row('标题',body.title)+row('配文',body.body)+row('话题',(t.hashtags||[]).map(z=>'#'+z).join(' '))+row('输出','单图配文。双标记由 06 准备，手机端添加。');
+   else info=row('输入',body.title)+row('分镜方式',aiInfo('storyboard'))+row('成片时长',t.length?t.length+' 秒'+(t.script?.voice?' · 按配音实测 '+t.script.voice.join(' / ')+' 秒':''):'待规划')+(t.shots?.length>1?t.shots.map((v,j)=>row('画面 '+(j+1)+' · '+v.at+' s',v.view+' · '+v.cast.join(' / ')+' · '+v.seconds+' 秒')).join(''):'')+timeline.map((v,j)=>row((t.shots?.length>1?'台词 ':'镜头 ')+(j+1)+' · '+v.at+' s',lines([[v.role,v.text].filter(Boolean).join('　'),v.visual_need||v.need,v.audio_need,v.seconds+' 秒']))).join('');
+   if(!x&&body.story30&&t.script)info+=row('角色',body.story30.source+' · '+t.script.actors.join(' / ')+' · '+t.script.entry)+row('声音',t.script.speech==='反应'?'无角色配音 · 独立反应音':'按台词逐句配音 · 绿幕静音')+row('音效跟随',t.script.actors[body.story30.fx_actor]);
+   if(!x)bottom=btn('分镜建议','advice:storyboard')
+ }else if(i===6){
+   const group=id==='assetBase'?layers.slice(0,1):id==='assetAudio'?(t.sound_effects||[]):layers.slice(1);
+   if(x&&id==='assetReaction'){
+    info=row('输入',layers[0]?.name)+row('人物依据',t.example?'示例属性，仅用于内部预览':t.person?'已关联资料，发布前重新校验':'无关联记录')+row('标记一',tags[0])+row('标记二',tags[1])+row('规则','身高 165–175，兴趣无标点。使用小红书原生标记。');
+    bottom=btn('人物资料','people');
+   }else{
+    info=row('输入',x?'小红书照片库':id==='assetAudio'?'剧情与节奏':id==='assetReaction'?t.script?.form||body.action:t.board);
+    info+=group.length?group.map((g,j)=>row('文件 '+(j+1),lines([g.name,[g.scope,g.cast_source,g.label,g.rights].filter(Boolean).join(' · '),g.seconds?g.at+' 秒起，使用 '+g.seconds+' 秒':'',g.sha?.slice(0,16)]))).join(''):row('匹配结果','无对应素材');
+    if(id==='assetAudio')bottom=btn('查看音效库','audio');
+    else bottom=btn('素材管理','hub:asset');
+    if(group[0]&&id==='assetBase')extra='<div class="wmedia">'+play(group[0])+'</div>'
+   }
+ }else if(i===7){
+   info=row('输入',layers.length+' 个画面素材'+(x?'，'+tags.length+' 条标记':'，'+(t.sound_effects||[]).length+' 个音效'))+row('检查方式',aiInfo('quality'))+row('检查结果',t.qc?.approved?(q.issues?.length?'允许继续，有提示项':'检查通过'):q.decision||'尚未通过')+row('检查依据',t.qc?.reason);
+   info+=(q.issues||[]).map(v=>row(v.severity==='block'?'阻断':'提示',v.message||v.code)).join('');
+   bottom=btn('质量分级','quality')
+ }else if(i===8){
+   info=row('输入',x?'图片与标记位置':timeline.length+' 镜头，'+layers.length+' 层画面')+row('输出文件',t.result?.path)+row('校验指纹',t.result?.sha?.slice(0,16))+row('画面检查',!t.result?'尚未输出':frame.hard_faults?.length?frame.hard_faults.join('、'):frame.perception?'已执行本机视觉检查':'历史稿无检查记录');
+   if(!x)info+=row('视频',frame.decoded_frames?frame.decoded_frames+' 帧 · 黑帧 '+frame.black_frames:'无逐帧数据')+row('音轨检查',frame.audio_check?.metrics?.decoded_seconds?frame.audio_check.metrics.decoded_seconds+' 秒 · 峰值 '+frame.audio_check.metrics.peak_db+' dB':'无音轨报告');
+   if(t.result&&!t.result_error)extra=x?'<div class="wmedia">'+play({kind:'图片'},true)+'</div>':showMedia(true);
+   if(x)info+=row('标记方式',t.result?.meta?.native_clean?'交接原图，手机添加标记':'本机预览，正式交接将输出干净底图')
+ }else if(i===9){
+   info=row('输入',body.title)+row('记录时间',pre.checked_at?.replace('T',' ').slice(0,19)||'无预检记录')+row('设备快照',dev.id?dev.id+' 号机 '+(dev.phone?'在线':'离线')+'，控制板'+(dev.board?'在线':'离线')+'，平台 '+({wechat:'微信',xhs:'小红书',douyin:'抖音',paused:'暂停'}[dev.platform]||'未知'):'未执行预检')+row('执行方式',t.package?(modes[t.mode]||t.mode):'本机试运行，未提交')+row('输出',t.package?'已交接待确认稿':r?receiptLabel(r):'尚未交接');
+   if(t.dispatch29){
+     const d=t.dispatch29;
+     info=row('输入',body.title)+row('本次执行','1 号机 · '+d.author+' · '+modes[d.mode])+row('本稿状态',d.error||d.message)+row('冻结版本',d.version)+row('手机任务',d.job)+row('收尾',d.cleanup||'尚未结束')+(d.example?row('人物资料','示例标记，仅本次私密测试'):'')
+   }else if(blockers.length&&!isFault)info+=row('预检时发现',blockers.join('\n'));
+   bottom=t.dispatch29?btn('本稿回执','inspect:publish'):(!t.package&&t.result&&!t.result_error&&['completed','awaiting_review'].includes(a.status)?btn('重新只读预检','reinspect'):'')+stageBtn()+btn('发布回执','inspect:publish')
+   if(t.dispatch29?.phase==='stopped'&&!t.dispatch29.active&&!t.dispatch29.attempted&&t.dispatch29.mode==='private'&&t.package){
+     if(t.dispatch29.example)extra+=tick('仅本次继续使用示例标记','retrySample29');
+     bottom+=btn('继续本稿私密发布','retry29','accent')
+   }
+ }else if(i===10){
+   stageState=r?.supplement?'补核验通过':r?'已有执行记录':'未收到平台回执';
+   info=row('输入',body.title)+row('交接编号',t.package?.id||'未交接')+row('本机结果',t.auto_receipt?'已验收，仅本机':'无本机回执')+row('平台结果',r?receiptLabel(r):'尚无本稿真机回执')+(r?.supplement?'':row('最近说明',history||'本稿没有实际提交记录'))+row('回执编号',r?.supplement?.verification_id||r?.verification_id);
+   const proofId=r?.supplement?.verification_id||r?.verification_id;
+   if(Number.isInteger(proofId)&&flowView.progress===100){
+     const href=new URL('/api/admin/u2/verify/'+proofId+'/proof',base).href;
+     extra='<a class="proof28" target="_blank" rel="noopener" href="'+href+'"><img src="'+href+'" style="max-height:320px;width:auto" alt="本稿私密作品核验凭证"></a>'
+   }
+   if(t.dispatch29)info+=row('执行编号',t.dispatch29.run)+row('设备恢复',t.dispatch29.cleanup||'尚未结束');
+   if(t.receipts?.length>1)extra+='<details><summary>本稿其他回执</summary>'+t.receipts.slice(1).map(v=>note((v.run_at||'')+'　'+receiptLabel(v))).join('')+'</details>';
+   bottom=btn('刷新本稿','receipt')+btn('真机回执','qa27')+btn('全部发布记录','records')
+   if(t.dispatch29?.attempted&&!t.dispatch29.active&&!t.dispatch29.proof&&r?.state==='unknown'&&!r?.supplement)bottom+=btn('仅回读本稿，禁止重发','recheck29','accent')
+ }
+ if(!a.enabled&&t&&!t.package&&i>=4&&i<=9)bottom=btn('进入分步编辑','step:'+stepNo.indexOf(i))+bottom;
+ const target=window.HIDFlow22.faultTarget(t,i);
+ let warning='';
+ if(isFault){
+  const next=i===10?'仅查看当前作品和回执，禁止重复提交。':i===9?'请先处理预检条件，不会自动提交。':(target?'建议检查 '+num(target)+' '+stageNames[target-1]+'。':'')+(a.status==='retrying'?'后台已从 02 重新校验。':a.status==='failed'?'已停止。重试会从 02 重新校验。':'');
+  warning='<aside class="failure28" role="alert"><b>'+esc(cause28())+'</b><p>'+esc(next)+'</p></aside>';
+  if(a.status==='failed'&&i<9)bottom+=btn('重新本机生产','auto_retry','accent')
+ }
+ const html=warning+'<dl class="facts28">'+row('本步状态',stageState)+info+'</dl>'+extra;
+ modal(head,html,bottom+btn('关闭','close'));selectedDialog=id
+}
+function feedback(){return inspect28('publish')}
 function fault(err){
  const info=window.HIDFlow21.errorView(err,t),text=info.message;
  if(dlg.open){const box=$('.werror');if(box){box.classList.add('failed');box.textContent='未完成：'+text}}
@@ -481,15 +528,22 @@ async function refresh(id){
  try{remembered=sessionStorage.getItem('hid.flow.last')}catch{}
  id=[id,remembered].find(key=>state.tasks.some(v=>v.id===key))||state.tasks.find(v=>!['已作废','已暂停'].includes(v.status))?.id||state.tasks[0]?.id;
  t=id?await api('task/'+id):null;
+ if(pending29()&&!autoBusy)followAuto();
  if(t)try{sessionStorage.setItem('hid.flow.last',t.id)}catch{}
- draw()
+ draw();
+ if(autoBusy&&dlg.open&&selectedDialog&&!unsaved&&flowTopology.some(n=>n.id===selectedDialog))inspect28(selectedDialog);
+ const issue=issue28(),stamp=[t?.id,issue,t?.auto?.attempt].join('/');
+ if(issue&&t&&autoBusy&&!dlg.open&&!faultDlg.open&&lastNotice!==stamp&&['failed','blocked','completed'].includes(t.auto?.status)){
+   lastNotice=stamp;focus28()
+ }
 }
 function modal(h,body,foot='',wide=false){
+ selectedDialog='';
  unsaved=false;const drawer=wide==='drawer',wasModal=dlg.matches(':modal');
  if(dlg.open&&wasModal===drawer)dlg.close();
  dlg.className=drawer?'drawer':wide?'big':'';
  host.classList.toggle('drawer-open',drawer);
- dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+(t.platform==='xhs'?'独立图文':t.board)+'　'+t.state:'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
+ dlg.innerHTML='<header><b>'+esc(h)+'</b><small>'+esc(t?ps[t.platform]+' / '+(t.platform==='xhs'?'独立图文':t.board)+'　'+(t.dispatch29?(flowView.progress===100?'私密已核验':t.dispatch29.active?t.dispatch29.message:t.dispatch29.error?'执行停止':receiptLabel(status28()||{})):t.state):'')+'</small>'+btn('×','close')+'</header><main>'+body+'</main><footer><span role="status" class="werror"></span>'+foot+'</footer>';
  if(!dlg.open){if(drawer)dlg.show();else dlg.showModal()}dlg.querySelector('main').scrollTop=0
 }
 function routeCard(platform,board){
@@ -497,13 +551,13 @@ function routeCard(platform,board){
  const bases=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0);
  const greens=state.counts.filter(x=>x.role==='绿幕').reduce((a,x)=>a+x.n,0);
  const name=xhs?'小红书 · 独立图文':board==='BGO'?'抖音 · BGO 酒吧':'抖音 · 商务 KTV 包房';
- const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'场景句 → 我／姐妹双情绪 → 左右双绿幕 → 分时自带音效';
+ const chain=xhs?'独立文案 → 单图匹配 → 标记 → 内部成图 → 本机回传':'内容判型 → 角色与入场 → 分镜配音 → 成片预检';
  const stock=xhs?bases+' 张独立目录图片':bases+' 个底图 · '+greens+' 个四情绪绿幕';
- return '<button type="button" class="wroute '+(xhs?'xhs':board==='BGO'?'bgo':'ktv')+'" data-wf="auto:'+platform+':'+(xhs?'':board)+'"><span>'+(xhs?'03':board==='BGO'?'01':'02')+'</span><b>'+esc(name)+'</b><p>'+esc(chain)+'</p><small>'+esc(stock)+'</small><em>选择后立即自动执行 02–10 →</em></button>'
+ return '<button type="button" class="wroute '+(xhs?'xhs':board==='BGO'?'bgo':'ktv')+'" data-wf="auto:'+platform+':'+(xhs?'':board)+'"><span>'+(xhs?'03':board==='BGO'?'01':'02')+'</span><b>'+esc(name)+'</b><p>'+esc(chain)+'</p><small>'+esc(stock)+'</small><em>自动生产到本机验收 →</em></button>'
 }
 function start(){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
- modal('01　开始 · 三选一',title('只选业务，前段一次自动跑通')+'<div class="wroutes">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+routeCard('xhs','')+'</div>'+note('同一次开始自动写文案、生成时间线、轮换素材、机器质检、补帧渲染、失败重试和本地回传；状态逐步落盘，重启续跑。存疑只标记续传，硬伤自动换素材或文案。')+'<div class="wsafety">前段不设中途人工节点。人工终审、暂停、存草稿和发布确认全部留在手机端后段；此处不会操作手机或公开发布。AI 未就绪时明确标记并用本地合格文案兜底。</div>',btn('高级手动分步（旧稿兼容）','manual_start')+btn('取消','close','accent'))
+ modal('01　开始 · 三选一',title('只选业务，前段一次自动跑通')+'<div class="wroutes">'+routeCard('dy','BGO')+routeCard('dy','商务KTV')+routeCard('xhs','')+'</div>'+note('同一次开始自动写文案、生成时间线、轮换素材、机器质检、补帧渲染、失败重试和本地回传；状态逐步落盘，重启续跑。存疑只标记续传，硬伤自动换素材或文案。')+'<div class="wsafety">前段不设中途人工节点。仅做本机验收和手机只读预检。AI 未就绪时明确标记并用本地合格文案兜底。</div>',btn('高级手动分步（旧稿兼容）','manual_start')+btn('取消','close','accent'))
 }
 function manualStart(plat='',name=''){
  token=crypto.randomUUID?.()||String(Date.now())+Math.random().toString().slice(3);
@@ -526,7 +580,7 @@ function path(){
   $('#wfolder').textContent='小红书独立图文　·　BGO／商务 KTV 已禁选　·　锁定共享目录 '+(state.folders?.[scope]||state.base)+'　'+count+' 张图片';return
  }
  const scope=val('board')+'/'+ps[platform],count=state.counts.filter(x=>x.scope===scope&&x.role==='底图').reduce((a,x)=>a+x.n,0),mapping=val('board')==='BGO'?'BGO＝酒吧业务 → 酒吧话术':'商务 KTV＝包房业务 → 包房话术';
- $('#wfolder').textContent=mapping+' → 我／姐妹双角色话术 → 对应底图＋左右双绿幕 → 分时自带音效\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
+ $('#wfolder').textContent=mapping+' → 我／姐妹双角色话术 → 对应底图＋左右双绿幕 → 按情绪分时配音效\n锁定目录　'+(state.folders?.[scope]||state.base)+'　'+count+' 个底图'+(count?'':'，当前仅可备文案');
 }
 function queue(){
  modal('任务队列　'+state.tasks.length,group(field('搜索标题、板块或批次','term','','search'),sel('进度','status','',[['','全部'],...new Set(state.tasks.map(x=>x.status))]))+'<div id="wqueue"></div>',btn('新任务','new','accent'));queueList()
@@ -545,13 +599,13 @@ function layerform(z,j){
  (j?group(sel('尺寸档位','size',z.size||'中',['小','中','大']),sel('位置','side',z.side,['左','右','中央']),field('角色','label',z.label,'text','maxlength="8"'))+group(tick('绿幕','green',z.green),btn('移除图层','remove:'+j)):'')+'</details>'
 }
 function tags(){
- const tools=btn('关联已核实人物','profile')+field('第二标记兴趣，留空不添加','hobby',t.tags[1]?.split(' ')[1]||'')+(!t.example?tick('已确认兴趣及使用范围','hobby_ok'):'');
- return title('小红书图上标记')+note(t.tags.join('　'))+tools+sel('点图移动','pin',0,[[0,'身高与艺名'],[1,'兴趣或爱好']])+t.coords.map(([x,y],i)=>group(field('横向 %','x'+i,Math.round(x*100),'number'),field('纵向 %','y'+i,Math.round(y*100),'number'))).join('')+group(btn('随机示例 / 重读已核实资料','shuffle'),btn('保存标记','tag'))+note('真实标记从故事工坊关联的已核实人物读取。未关联时只预览示例。当前手机支持一个标记。')
+ const tools=btn('关联已核实人物','profile')+field('第二标记兴趣，必填无标点','hobby',t.tags[1]?.split(' ')[1]||'')+(!t.example?tick('已确认兴趣及使用范围','hobby_ok'):'');
+ return title('小红书图上标记')+note(t.tags.join('　')+'　'+(t.example?'测试示例':'已核对')+' · 正文 '+t.copy.body.length+' 字')+note((t.hashtags||[]).map(x=>'#'+x).join(' '))+tools+sel('点图移动','pin',0,[[0,'身高 165–175'],[1,'兴趣']])+t.coords.map(([x,y],i)=>group(field('横向 %','x'+i,Math.round(x*100),'number'),field('纵向 %','y'+i,Math.round(y*100),'number'))).join('')+group(btn('随机示例 / 重读已核实资料','shuffle'),btn('保存标记','tag'))+note('真实标记从故事工坊关联的已核实人物读取。未关联时只预览示例。当前手机支持一个标记。')
 }
 
 function step(k){
  if(!t)return start();
- if(t.auto?.enabled)return autoDetails();
+ if(t.auto?.enabled){const node=flowTopology.find(el=>el.stage===n&&el.selected);return node?inspect28(node.id):focus28()}
  const c=t.copy,pic=t.platform==='xhs',blocked=['已作废','已暂停'].includes(t.state),locked=blocked||!!t.package;
  if(blocked)k=0;
  const view=(body,foot='',wide=false)=>modal(num(stepNo[k])+'　'+steps[stepNo[k]-1][0],body,foot,wide);
@@ -593,9 +647,26 @@ const values=()=>Object.fromEntries([...dlg.querySelectorAll('input,select,texta
 async function commit(v,next){
  const r=await action(v);await refresh(r.id);unsaved=false;
  if(['auto_retry','resume'].includes(v.op))followAuto();
- if(v.op==='handoff')feedback();else if(next===-1)dlg.close();else step(next??stage())
+ if(['handoff','stage26'].includes(v.op))feedback();else if(next===-1)dlg.close();else step(next??stage())
 }
 async function run(k,v,w){
+ if(k==='reinspect'){
+  const id=t.id,pre=await api('inspect-device/'+id);
+  if(t.id!==id||pre.result_sha!==t.result?.sha)throw Error('本稿已变动，请刷新后再预检');
+  t.preflight=pre;draw();return inspect28('review')
+ }
+ if(k==='hub')return hub28(v);
+ if(k==='focus28')return focus28();
+ if(k==='inspect'){if(v==='publish'&&t?.package)await refresh(t.id);return inspect28(v)}
+ if(k==='qa27'){
+  const data=await api('qa27'),rows=Object.entries(data.results||{}),url=new URL('/api/admin/u2/verify/',base);
+  const items=rows.map(([key,r])=>{
+   const f=data.files[key],ok=r.rid&&r.actual==='private'&&(r.check==='verified'||r.state==='verified');
+   const summary=ok?(r.check?'补核验通过 · 原核验 #'+r.previous+' 超时':'首次核验通过'):'待核对，禁止重复提交';
+   return '<article class="proof28">'+title((key==='xhs'?'小红书':'抖音')+' · '+f.title)+note(summary)+(ok?'<a href="'+url.href+r.rid+'/proof" rel="noopener" target="_blank"><img loading="lazy" src="'+url.href+r.rid+'/proof" alt="核验图 '+r.rid+'"><span>仅自己可见 · 回执 #'+r.rid+' ↗</span></a>':'')+note(f.tags.join('　')||'6 秒有声测试视频')+'</article>'
+  }).join('');
+  return modal('真机回执 · 独立验收',note('单独核对 1 号机的私密测试作品。下方记录不计入其他稿件进度。')+(items?'<div class="proofgrid28">'+items+'</div>':note('暂无真机验收记录')),btn('关闭','close'))
+ }
  if(k==='close'){dlg.close();return}
  if(k==='closefault'){faultDlg?.close();return}
  if(k==='refresh'){faultDlg?.close();dlg.close();return refresh(t?.id)}
@@ -604,26 +675,42 @@ async function run(k,v,w){
   lowSat=!lowSat;try{localStorage.setItem('hid.flow.saturation',lowSat?'low':'standard')}catch{}
   board.classList.toggle('low-sat',lowSat);const b=board.querySelector('[data-wf="background"]');if(b)b.textContent=lowSat?'背景：低饱和':'背景：标准';return
  }
- if(k==='old'||k==='package'){if(!t)return start();switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
+ if(k==='old'||k==='package'){if(k==='package'&&!t?.package)return start();switchView(false);if(k==='package'){await old('refresh');await old('choose:'+t.package.id)}return}
  if(k==='start'&&v==='config')return startConfig();
  if(k==='douyin'&&v==='routes')return douyinRoutes();
  if(k==='xhs'&&v==='route')return xhsRoute();
  if(k==='checkpoint')return checkpoint();
  if(k==='node')return nodeSummary(+v);
  if(k==='nodefull')return openNode(+v);
+ if(k==='soundfind'){soundFilter={page:0,pool:val('soundPool'),q:val('soundQuery')};return audioLibrary()}
+ if(k==='soundprev'||k==='soundnext'){soundFilter.page+=k==='soundnext'?1:-1;return audioLibrary()}
  if(k==='audio')return audioLibrary();
  if(k==='audio_item')return audioItem(v);
  if(k==='audio_scan'){await api('audio/scan',{});return audioLibrary()}
  if(k==='audio_ai')return audioAI(v);
  if(k==='audio_rights'){await api('audio/rights',{sha:v,rights:val('rights')});return audioItem(v)}
- if(k==='stories')return old('flowSamples');
+ if(k==='stories'){if(dlg.open)dlg.close();return old('flowSamples')}
  if(k==='new')return start();
  if(k==='manual_start')return manualStart();
- if(k==='auto'){if(v==='detail')return autoDetails();return createAuto(v,w)}
- if(k==='toggle'){
-  railOpen=!railOpen;board.classList.toggle('expanded',railOpen);
-  $('.wrail').outerHTML=rail();fit();$('.wfold').focus({preventScroll:true});return
+ if(k==='recheck29'){
+   const data=await api('recheck29',{id:t.id});dlg.close();await refresh(data.id);followAuto();return
  }
+ if(k==='retry29'){
+   const data=await api('retry29',{id:t.id,ack:'本稿未点击，继续仅自己可见',sample:!!dlg.querySelector('[name=retrySample29]')?.checked});
+   dlg.close();await refresh(data.id);followAuto();return
+ }
+ if(k==='mode29')return config29();
+ if(k==='arm29'){
+   armed29=null;
+   if(v!=='local'){
+     const sample=dlg.querySelector('[name=sample29]').checked;
+     const r=await api('arm29',{mode:v,device:1,sample,ack:'临时接管1号机并恢复暂停'});
+     armed29={...r,mode:v,deadline:Date.now()+r.ttl*1000}
+   }
+   dlg.close();draw();return
+ }
+ if(k==='quick')return createAuto(v==='xhs'?'xhs':'dy',v==='bgo'?'BGO':v==='ktv'?'商务KTV':'',true);
+ if(k==='auto'){if(v==='detail')return autoDetails();return createAuto(v,w)}
  if(k==='branch')return branch(v);
  if(k==='asset'){
   if(!t)return startConfig();
@@ -634,8 +721,8 @@ async function run(k,v,w){
   if(v==='board'&&t?.platform!=='dy')return branch('board');
   return v==='board'?manualStart('dy',state.boards[+w]):manualStart(Object.keys(ps)[+w])
  }
- if(k==='records')return old('tool:records:all');
- if(k==='people')return old('people');
+ if(k==='records'){if(dlg.open)dlg.close();return old('tool:records:all')}
+ if(k==='people'){if(dlg.open)dlg.close();return old('people')}
  if(k==='intent'){
   step(6);const input=dlg.querySelector('[name="mode"]');
   if(input&&!t?.package){input.value=v;input.focus()}return
@@ -653,7 +740,7 @@ async function run(k,v,w){
  if(k==='reviewitem')return warehouse('','',v);
  if(k==='profile'){
  const x=t.layers[0],info=await api('profiles/'+x.id);
- modal('关联本图已核实人物',note('先在故事工坊的「人物资料」核对艺名、身高、城市和授权，允许用途需注明小红书。保存后会重置本稿样片和质检。')+sel('人物代号','person',info.current,[['','解除关联，回到内部示例'],...info.options])+'<input type="hidden" name="previous" value="'+esc(info.current)+'">'+tick('已核实本次绑定或解除的对象','confirm'),btn('返回','step:3')+btn('确认变更','bind','accent'));return
+ modal('关联本图已核实人物',note('先在故事工坊的「人物资料」核对身高、兴趣、艺名、城市和授权，允许用途需注明小红书。保存后会重置本稿样片和质检。')+sel('人物代号','person',info.current,[['','解除关联，回到内部示例'],...info.options])+'<input type="hidden" name="previous" value="'+esc(info.current)+'">'+tick('已核实本次绑定或解除的对象','confirm'),btn('返回','step:3')+btn('确认变更','bind','accent'));return
  }
  if(k==='bind'){
  const layer=t.layers[0];await action({...values(),op:'bind',id:layer.id,sha:layer.sha});
@@ -695,6 +782,11 @@ async function run(k,v,w){
  if(k==='remove')return commit({op:'layers',layers:layers().filter((x,i)=>i!==+v)},3);
  if(k==='layers')return commit({op:k,layers:layers()},3);
  if(k==='receipt'){await refresh(t.id);return feedback()}
+ if(k==='stage26')return stageDialog()
+ if(k==='stage26go'){
+  const data=values();if(!Number(data.target26))throw Error('请选择目标手机');
+  return commit({op:'stage26',device:Number(data.target26),mode:data.mode26,confirm:true})
+ }
  if(k==='auto_retry')return retryAuto()
  if(['reject','manual'].includes(k)){
   if(!t)return start();modal(k==='manual'?'异常转人工':'退回指定环节',sel('对应环节','node','素材',['文案','素材','渲染'])+field('具体问题','reason','','area')+note('保留现有成品记录，重新处理后需复审。退回渲染后，先在第 07 步重新质检。'),btn('确认记录','do:'+k,'accent'));return
@@ -708,17 +800,17 @@ async function hit(op){
  if(op==='model:cancel'){window.HIDAgentModel?.cancel();return}
  if(!op||lock)return;
  const cmd=op.split(':')[0];
- if(unsaved&&['feedback','step','prev','next','find','inspect','close','exit','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
+ if(unsaved&&['hub','focus28','inspect','quick','feedback','step','prev','next','find','inspect','close','exit','warehouse','add','basepick','match','reject','manual','new','queue','shuffle','advice','quality','reviewitem'].includes(cmd)&&!confirm('还有未保存的修改，确定离开？'))return;
  lock=true;const err=$('.werror');if(err)err.textContent='处理中…';host.setAttribute('aria-busy','true');
  try{await run(...op.split(':'));if(err?.isConnected&&err.textContent==='处理中…')err.textContent=''}
  catch(e){fault(e)}finally{lock=false;host.removeAttribute('aria-busy')}
 }
 window.HIDFlow={
  attach(el,dispatch){
- root=el;old=dispatch;if(!window.HIDFlow21||!window.HIDFlow22)throw Error('F22 真实状态或分支拓扑模块未加载');
+ root=el;old=dispatch;if(!window.HIDFlow21||!window.HIDFlow22?.production)throw Error('F22 真实状态或分支拓扑模块未加载');
  host=document.createElement('div');host.id='w17';host.innerHTML='<section id="wboard"></section><dialog id="wmodal"></dialog><dialog id="wfault"></dialog>';root.prepend(host);
  dlg=$('#wmodal');faultDlg=$('#wfault');board=$('#wboard');
- root.querySelector('.lf-top').insertAdjacentHTML('afterbegin',btn('← 新流水线','home','primary'));
+ root.querySelector('.lf-top').insertAdjacentHTML('afterbegin',btn('← 返回生产流程','home','primary'));
  root.querySelector('[data-wf="home"]').onclick=()=>switchView(true);
  host.addEventListener('click',e=>{
   const pin=e.target.closest('.wpic');if(pin&&dlg.querySelector('[name=pin]')){
@@ -731,7 +823,7 @@ window.HIDFlow={
   hit(e.target.closest('[data-wf]')?.dataset.wf)
  });
  dlg.addEventListener('cancel',e=>{if(lock||unsaved&&!confirm('关闭并放弃未保存的修改？'))e.preventDefault()});
- dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(document.activeElement===e.target&&!['pin','role','q','board','platform','email','otp','model'].includes(n))unsaved=true});
+ dlg.addEventListener('input',e=>{const n=e.target.name;if(n==='term'||n==='status')queueList();else if(['board','platform'].includes(n)&&$('#wfolder'))path();else if(document.activeElement===e.target&&!['pin','role','q','board','platform','email','otp','model','soundPool','soundQuery'].includes(n))unsaved=true});
  dlg.addEventListener('change',e=>{if(e.target.name==='role')hit('find');if(['board','platform'].includes(e.target.name)&&$('#wfolder'))path()});
  dlg.addEventListener('close',()=>{unsaved=false;host.classList.remove('drawer-open')});
  window.addEventListener('resize',fit);

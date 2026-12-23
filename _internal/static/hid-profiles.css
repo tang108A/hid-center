@@ -1,0 +1,29 @@
+/* HID 多人设面板：hpr- 独立命名空间。 */
+.hpr-panel { box-sizing: border-box; max-width: none !important; margin-bottom: 14px; }
+.hpr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.hpr-head h2 { margin: 0; font-size: 18px; }
+.hpr-head p, .hpr-foot { margin: 6px 0 0; color: var(--muted,#94a3b8); font-size: 12px; line-height: 1.55; }
+.hpr-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 10px; }
+.hpr-summary > div { display: grid; gap: 5px; padding: 11px; border: 1px solid var(--line,rgba(148,163,184,.2)); border-radius: 9px; background: rgba(15,23,42,.3); }
+.hpr-summary span, .hpr-summary small { color: var(--muted,#94a3b8); font-size: 12px; }
+.hpr-summary .hpr-ready { color: #86efac; }
+.hpr-summary .hpr-wait { color: #fcd34d; }
+.hpr-warning { margin-bottom: 12px; padding: 9px 11px; border-left: 3px solid #fbbf24; border-radius: 5px; background: rgba(251,191,36,.08); color: var(--muted,#b9c5d6); font-size: 12px; line-height: 1.55; }
+.hpr-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+.hpr-grid section { min-width: 0; }
+.hpr-grid h3 { margin: 0 0 10px; font-size: 14px; }
+.hpr-grid label { display: grid; gap: 5px; margin-bottom: 9px; color: var(--muted,#a8b6ca); font-size: 12px; }
+.hpr-grid input, .hpr-grid textarea, .hpr-grid select { box-sizing: border-box; width: 100%; }
+.hpr-grid textarea { min-height: 82px; resize: vertical; }
+.hpr-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.hpr-actions span { color: var(--muted,#94a3b8); font-size: 11px; }
+.hpr-tablebox { max-height: 438px; overflow: auto; border: 1px solid var(--line,rgba(148,163,184,.16)); border-radius: 8px; }
+.hpr-tablebox table { margin: 0; }
+.hpr-tablebox td { vertical-align: middle; }
+.hpr-sub { margin-top: 3px; color: var(--muted,#94a3b8); font-size: 10px; }
+.hpr-chip { display: inline-block; padding: 3px 7px; border-radius: 999px; color: #93c5fd; background: rgba(96,165,250,.12); font-size: 10px; line-height: 1.45; }
+.hpr-chip.reserved { color: #fcd34d; background: rgba(251,191,36,.1); }
+.hpr-error { color: #fca5a5; font-size: 12px; }
+.hpr-loading { color: var(--muted,#94a3b8); font-size: 12px; }
+@media (max-width: 1100px) { .hpr-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .hpr-summary { grid-template-columns: 1fr; } .hpr-head { flex-direction: column; } }

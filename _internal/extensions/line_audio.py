@@ -25,6 +25,70 @@ EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "�
 TYPES = ("动物叫声", "人声梗", "反应音效", "转场声", "环境音", "其他")
 CONFIDENCE_FLOOR = .80
 MAX_FILES = 10000
+PILOT = SOURCE.parent / "09_流水线输出" / "F24音效_20261220"
+BATCH = "F24-20261220-DY-01"
+
+def pilot_item(item):
+    """Separate the measured event score from the creative mood mapping."""
+    pred=item['pred']
+    views=[pred]+([item['replay']] if item.get('replay') else [])
+    tags=[x['top'][0] for x in views]
+    best=max([t for t in tags if t['id']!=494] or tags,key=lambda x:x['score'])
+    voice=max(p['voice'] for p in views)>=.15 or any(t['id'] in (*range(46),*range(61,67)) for t in tags)
+    music=max(p['music'] for p in views)>=.15 or any(132<=t['id']<=276 for t in tags)
+    name=best['label'].lower().split(',')[0]
+    mood,kind=infer_name(item['name'])
+    allowed=True
+    if name in ('plop','boing','squeak','whistle','ding','frog','cat','bird','turkey'):
+        mood=EMOTIONS[0]
+    elif name in ('drip','splash','crack','breaking','shatter','thunderstorm','rub'):
+        mood=EMOTIONS[1]
+    elif name in ('whack','slap','knock','ringtone','telephone','clock','telephone bell ringing','tap','beep','mosquito','fly'):
+        mood=EMOTIONS[2]
+    elif name in ('fireworks','chink','vehicle horn','air horn','clang','cowbell','camera','whoosh','clapping'):
+        mood=EMOTIONS[3]
+    else:allowed=False
+    if 67<=best['id']<132:kind=TYPES[0]
+    elif voice:kind=TYPES[1]
+    elif allowed:kind=TYPES[2]
+    if re.search(r'voice|vocal|speech|dialog|laugh|scream|speak|burp|fart|gunshot|gunfire|人声|尖叫|说话|脏话|放屁',item['name']+' '+Path(item['archive']).stem,re.I):
+        allowed=False
+    notes=[]
+    if item.get('failure'):notes.append(item['failure'])
+    if not item['full_decode'] or not .10<=item['duration']<=30:notes.append('不符合短音效时长或解码要求')
+    if item['rms_db']< -45 or item['clipping']:notes.append('电平过低或满幅削波')
+    item.update(local_pass=not notes,rights='已核对',batch=BATCH,usage='抖音',
+        proof='2026-12-20 用户在本次会话确认首批音频具有抖音商用授权，按本批 SHA-256 清单限定',
+        ai_mode='local_waveform',ai_status='ready',ai_model='YAMNet',event=best['label'],
+        confidence=best['score'],has_voice=voice,has_music=music,emotion=mood,sound_type=kind or '其他',
+        trim_start=0,trim_seconds=item['duration'],notes=notes,
+        suitable=allowed and item['duration']<=3.2,emotion_source='声音事件与文件名规则映射')
+    if voice or music:notes.append('疑似人声或音乐，排除自动替换')
+    if not item['suitable']:notes.append('超出角色时长或事件未列入自动匹配范围')
+    if best['score']<CONFIDENCE_FLOOR:notes.append('声音事件分数不足 0.80')
+    item['pool_status']=formal_status(item)
+    return item
+
+def ingest(c,records):
+    init(c)
+    if len(records)!=2984 or len({r['sha'] for r in records})!=2984:raise ValueError('首批清单数量不符')
+    stamp=a.now()
+    c.execute('begin immediate')
+    if b.meta(c,'f24_scope') or c.execute('select 1 from audio_assets limit 1').fetchone():
+        raise ValueError('音效库已有数据，停止批量导入以避免覆盖')
+    for record in records:
+        item=pilot_item(record)
+        p=Path(item['path'])
+        if not safe_file(p) or file_stat(p)!=item['stat'] or digest(p)!=item['sha']:raise ValueError('清单文件发生变化')
+        c.execute('insert into audio_assets values(?,?,?,?)',(item['sha'],item['path'],item['stat'],a.pack(item)))
+        c.execute('insert into audio_events values(?,?,?,?)',(item['sha'],stamp,BATCH,item['proof']))
+    b.setmeta(c,'f24_scope',dict(batch=BATCH,at=stamp,count=len(records),platform='dy',
+        inventory_sha=hashlib.sha256(''.join(sorted(r['sha'] for r in records)).encode()).hexdigest()))
+
+def intact(item):
+    p=Path(item['path'])
+    return safe_file(p) and file_stat(p)==item['stat'] and digest(p)==item['sha']
+
 
 
 def digest(path):
@@ -40,13 +104,14 @@ def safe_file(path):
     try:
         path = Path(path)
         return (path.is_file() and path.suffix.lower() in EXTENSIONS and
-                path.is_relative_to(SOURCE) and path.resolve() == path and
+                (path.is_relative_to(SOURCE) or (path.parent==PILOT and re.fullmatch(r"[0-9a-f]{64}",path.stem) is not None)) and path.resolve() == path and
                 not path.is_symlink() and not path.is_junction())
     except (OSError, ValueError):
         return False
 
 
 def init(c):
+    if c.execute("select count(*) from sqlite_master where type='table' and name in ('audio_events','audio_assets')").fetchone()[0]==2:return
     c.executescript("""CREATE TABLE IF NOT EXISTS audio_assets(
         sha TEXT PRIMARY KEY,path TEXT UNIQUE,stat TEXT,info TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS audio_pool ON audio_assets(sha);
@@ -137,6 +202,7 @@ def analyze(path):
 
 
 def formal_status(item):
+    if item.get("stale"):return "blocked"
     if not item.get("local_pass") or not item.get("full_decode"):
         return "blocked"
     if item.get("rights") not in ("仅内部", "已核对"):
@@ -145,6 +211,8 @@ def formal_status(item):
         return "review"
     if item.get("has_voice") is not False or item.get("has_music") is not False:
         return "blocked" if item.get("has_voice") or item.get("has_music") else "review"
+    if item.get('batch') and (not item.get('suitable') or item.get('usage')!='抖音' or not item.get('proof') or item.get('ai_mode')!='local_waveform'):
+        return "review"
     if item.get("emotion") not in EMOTIONS or item.get("sound_type") not in TYPES:
         return "review"
     return "approved"
@@ -178,6 +246,7 @@ def apply_ai(c, sha, report, model=""):
     if not row:
         raise ValueError("音效索引不存在，请重新扫描")
     item = json.loads(row[0])
+    if item.get('batch'):raise ValueError('文字标签不能覆盖实听结论')
     clean = normalize_ai(report)
     if clean["trim_start"] + clean["trim_seconds"] > float(item.get("duration") or 0) + .02:
         raise ValueError("AI 建议截取区间超过原音频")
@@ -215,8 +284,8 @@ def archive_inventory():
     result = []
     if not SOURCE.is_dir():
         return result
-    for path in sorted(SOURCE.iterdir()):
-        if not path.is_file() or path.suffix.lower() not in ARCHIVES:
+    for path in sorted(SOURCE.rglob("*")):
+        if path.suffix.lower() not in ARCHIVES or not path.is_file() or path.resolve()!=path:
             continue
         item = dict(name=path.name, size=path.stat().st_size, kind=path.suffix.lower()[1:],
                     readable=False, entries=0, audio_entries=0, note="仅登记，不自动解压")
@@ -238,6 +307,14 @@ def archive_inventory():
 
 def scan(c):
     init(c)
+    if b.meta(c,'f24_scope'):
+        for sha,raw in c.execute("select sha,info from audio_assets").fetchall():
+            item=json.loads(raw)
+            item['stale']=not intact(item)
+            item['pool_status']=formal_status(item)
+            c.execute("update audio_assets set info=? where sha=?",(a.pack(item),sha))
+        b.setmeta(c,'f19_audio_scan',dict(at=a.now(),files=b.meta(c,'f24_scope')['count']))
+        return summary(c,compact=True)
     old = {path: (stat, json.loads(info)) for path, stat, info in
            c.execute("select path,stat,info from audio_assets")}
     paths = []
@@ -271,23 +348,37 @@ def scan(c):
     return summary(c)
 
 
-def summary(c):
+def summary(c,compact=False,page=0,pool="",q="",sha=""):
     init(c)
-    items = [json.loads(x[0]) for x in c.execute("select info from audio_assets order by json_extract(info,'$.name')")]
-    counts = {key: sum(x.get("pool_status") == key for x in items) for key in ("approved", "review", "blocked")}
-    return dict(source=str(SOURCE), files=len(items), counts=counts, items=items,
-                archives=archive_inventory(), ai_capability="semantic_review_only",
-                audio_multimodal_connected=False,
-                rule="完整解码+音量/静音/削波+AI结构化标签+授权；低置信度不进正式池")
+    scope=b.meta(c,"f24_scope",{})
+    counts=dict(approved=0,review=0,blocked=0)
+    counts.update(c.execute("select json_extract(info,'$.pool_status'),count(*) from audio_assets group by 1").fetchall())
+    total=sum(counts.values())
+    data=dict(source=str(SOURCE),files=total,counts=counts,items=[],archives=[],scope=scope,
+              ai_capability="YAMNet" if scope else "semantic_review_only",audio_multimodal_connected=bool(scope),
+              rule="抖音专用 · 解码、电平、事件分数 ≥ 0.80、分时长度、无人声音乐及授权共同筛选。情绪按规则匹配。")
+    if compact:return data
+    terms=[];args=[]
+    if sha:terms.append("sha=?");args.append(sha)
+    if pool:terms.append("json_extract(info,'$.pool_status')=?");args.append(pool)
+    if q:
+        terms.append("instr(lower(json_extract(info,'$.name')||' '||coalesce(json_extract(info,'$.event'),'')||' '||coalesce(json_extract(info,'$.emotion'),'')),lower(?))>0")
+        args.append(q.strip()[:80])
+    sql=" from audio_assets"+(" where "+" and ".join(terms) if terms else "")
+    n=c.execute("select count(*)"+sql,args).fetchone()[0]
+    page=min(max(int(page),0),max(0,(n-1)//24))
+    rows=c.execute("select info"+sql+" order by json_extract(info,'$.pool_status'),path limit 24 offset ?",args+[page*24])
+    data.update(items=[json.loads(r[0]) for r in rows],filtered=n,page=page,archives=[] if sha or page else archive_inventory())
+    return data
 
 
 def approved(c, emotion="", excluded=()):
     init(c)
     blocked = set(excluded)
     result = []
-    for raw, in c.execute("select info from audio_assets order by path"):
+    for raw, in c.execute("select info from audio_assets where json_extract(info,'$.pool_status')='approved' order by path"):
         item = json.loads(raw)
-        if item.get("pool_status") != "approved" or item.get("sha") in blocked:
+        if formal_status(item) != "approved" or item.get("sha") in blocked:
             continue
         if emotion and item.get("emotion") != emotion:
             continue
@@ -331,6 +422,9 @@ def match(c, t, layers):
                       seconds=round(min(seconds, float(item["trim_seconds"])), 3), volume=85, emotion=emotion, sound_type=item["sound_type"],
                       confidence=item["confidence"], rights=item["rights"], ai_mode=item.get("ai_mode", ""))
         effects.append(effect)
+        excluded.add(item["sha"])
+        for shot in t.get("timeline",[]):
+            if shot.get("role")==label:shot["audio_need"]="独立音效 "+item["name"]+"，替换该角色原声"
         # One foreground voice per role: the selected effect replaces, never overlaps, green audio.
         layer["volume"] = 0
         layer["audio_replaced_by"] = item["sha"]
@@ -353,7 +447,7 @@ def audio_segments(t):
     return sorted(result)
 
 
-def validate_task(c, t):
+def validate_task(c, t, live=False):
     if t.get("platform") == "xhs" and t.get("sound_effects"):
         raise ValueError("小红书独立图文禁止使用音效轨")
     for effect in t.get("sound_effects", []):
@@ -361,6 +455,10 @@ def validate_task(c, t):
         item = next((x for x in rows if x["sha"] == effect.get("sha")), None)
         if not item:
             raise ValueError("独立音效未通过正式池复核或文件已变化")
+        if not intact(item):raise ValueError("独立音效文件指纹已变化")
+        if live and (item.get("rights")!="已核对" or item.get("usage")!="抖音" or not item.get("proof")):
+            raise ValueError("缺少独立音效抖音授权凭证")
+        if float(effect.get("start",-1))<0 or float(effect.get("seconds",0))<=0:raise ValueError("音效区间无效")
         if (Path(item["path"]) != Path(effect["path"]) or
                 float(effect.get("start", 0)) + float(effect.get("seconds", 0)) > float(item.get("duration", 0)) + .02):
             raise ValueError("独立音效路径或截取区间无效")

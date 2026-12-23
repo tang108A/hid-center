@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>1 号机｜群发结束后通过好友，未开场且停在聊天页</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:15px}body{margin:0;background:#f1f5f7;color:#203449;font:16px/1.8 'Microsoft YaHei UI','Microsoft YaHei',sans-serif}main{max-width:1130px;padding:30px 28px 80px;margin:auto}header{padding:38px 40px;background:#0e283e;border-top:5px solid #1ab59e;border-radius:14px;color:#fff}header p{margin:.7rem 0 0;color:#d2e9f0;max-width:890px}small{font-size:13px;letter-spacing:1px;color:#78e2cf;font-weight:700}h1{font-size:clamp(23px,3.1vw,34px);margin:.45em 0 .2em;line-height:1.4}nav{display:flex;flex-wrap:wrap;gap:6px 16px;padding:18px 4px}a{font-size:14px;color:#065f65;text-decoration:underline;text-underline-offset:4px}section{background:#fff;border-radius:12px;margin:0 0 20px;padding:27px 34px;border:1px solid #dce5e9}h2{font-size:22px;line-height:1.45;margin:0 0 18px;color:#143750}h3{color:#046962;font-size:18px;margin:24px 0 7px}strong{color:#006964}p{margin:10px 0}table{border-collapse:separate;border-spacing:0;width:100%;font-size:15px;line-height:1.75}th,td{padding:12px 14px;border-bottom:1px solid #dce5e9;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#18415c;color:white;vertical-align:middle}td:first-child{font-weight:650;color:#143750;width:19%}tr:nth-child(even){background:#f3f8f9}div{overflow-x:auto;margin:16px 0}.num td:not(:first-child),.num th:not(:first-child){text-align:right;white-space:nowrap}.num tr:last-child{background:#e0f3ed;font-weight:bold}.num td:first-child{width:22%}footer{font-size:13px;color:#577080;text-align:center}.navtop{display:block;margin-top:12px;font-size:13px}ul,ol{padding-left:1.55em}li{padding-left:5px;margin:7px 0}@media(max-width:720px){main{padding:10px}section,header{padding:20px 16px}table{min-width:630px}body{font-size:15px}}@media print{body{background:white;color:black;font-size:10.5pt}main{padding:0}nav,.navtop,footer{display:none}section,header{padding:0;margin:0 0 14pt;border:none;background:none;color:#13354a}header p,small{color:#234}table{font-size:9pt}th{background:#ddeaf0;color:black}td,th{padding:5pt}tr{break-inside:avoid}h2,h3{break-after:avoid}div{overflow:visible}}</style></head><body><main id="top"><header><small>HID　 /　 微信 W31　·　新增复现案例　 /　 2026.12.22</small><h1>1 号机｜群发结束后通过好友，未开场且停在聊天页</h1><p>12 月 22 日 11 点批次 #24。补充工单 02 的 A06 测试，单独跟踪好友通过、首次沟通、返回首页三项结果。仅核查与提出改造要求，未修改程序、补发或操作手机。</p></header><nav><a href="#s1">01　现场结论</a><a href="#s2">02　为什么没有主动沟通</a><a href="#s3">03　W31 开发要求</a></nav>
+<section id="s1"><h2>01　现场结论</h2>
+<p><strong>本次先完成群发，再执行好友通过。</strong> 1 号机分派 #420 从 11:00:01 至 11:32:21 共 1,267 条设备指令，全部归属 #420。群发结束后约 0.74 秒开始好友任务。没有证据显示本轮发生群发中途切入聊天。</p>
+<div><table class=""><thead><tr><th>北京时间</th><th>原机记录</th><th>解释</th></tr></thead><tbody>
+<tr><td>11:31:14</td><td>来信 #992，类型 friend。#423 已取消，无开始时间</td><td>群发中途收到好友申请，已登记。没有执行 #423</td></tr>
+<tr><td>11:32:11</td><td>#25758 最后一群发送完成</td><td>计数 211 群</td></tr>
+<tr><td>11:32:21.239</td><td>#25759 回执 directory_end</td><td>确认群目录已到底</td></tr>
+<tr><td>11:32:21.242</td><td>#420 完成，日志 #40028、#40029</td><td>中控记录发送 211 群。另一个好友分派 #424 已取消，未启动</td></tr>
+<tr><td>11:32:21.984</td><td>#425 实际开始，日志 #40030、#40031</td><td>系统选出开场白模板，开始处理此前收到的好友申请</td></tr>
+<tr><td>11:32:28.791</td><td>手机指令 #25760 返回“已通过好友并核对会话”</td><td>手机客户端报告成功，缺少可供中控独立复核的当次新画面</td></tr>
+<tr><td>11:32:28.793 起</td><td>#25761 prepare 进入 w30_hold，之后取消</td><td>领取次数 0，原因是手机会话身份未核实。无粘贴、发送或返回指令。至 11:36:22 没有后续设备指令</td></tr>
+</tbody></table></div>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s2"><h2>02　为什么没有主动沟通</h2>
+<ol>
+<li>群发结束时微信仍是自动模式。wechat_addons.py 调用 wechat_flow30.py 的 schedule，设备空闲后处理已登记的新好友事件。该路径使用开场白模板，普通私信 AI 接待是另一条路径。本次没有证据表明 AI 接口调用失败。</li>
+<li>w30_friend_guard 要求手机明确回执，还要由 Observer.tick 读取新画面识别当前会话，再由 release 核实联系人、静默与去重。手机通过回执只满足了第一项。</li>
+<li>1 号机 data/live/1.jpg 最后更新时间为 12 月 21 日 19:53:52。观察器跳过超过 5 秒的旧帧，身份核验等待约 25 秒后取消。现场没有当次新帧，不能由此认定该联系人已屏蔽，也不能据一条回执放行发送。</li>
+<li>Observer.stop 只更新任务和事件状态，未安排返回或首页核验。现场反馈仍在私信框与指令记录相符。本次没有实时截图，无法独立确认屏幕当前内容。</li>
+</ol>
+<a class="navtop" href="#top">返回目录 ↑</a></section>
+<section id="s3"><h2>03　W31 开发要求</h2>
+<div><table class=""><thead><tr><th>优先级</th><th>改动</th><th>验收标准</th></tr></thead><tbody>
+<tr><td>P0</td><td>按设备独占群发。群发期间仅接收、记录并去重好友和私信，禁止提前开聊、通过、粘贴或发送。群发正常结束后先核实首页，再处理允许接待的积压消息</td><td>并发注入好友、普通私信和静默私信。群发指令不夹杂其他任务，首页未确认不得放行。手动接管、故障中断和重启不能当作正常结束</td></tr>
+<tr><td>P0</td><td>好友通过后由任务主动获取同设备、同账号、本次动作之后的独立页面证据。与事件身份匹配后再检查静默、黑名单、已发送和是否已有来信。不得依赖操作员开启实时预览</td><td>关闭预览也能核实身份。通过且允许沟通者仅开场一次。只有泛称、错人、旧图、已静默或状态不明则禁止发送</td></tr>
+<tr><td>P0</td><td>成功、无话、超时、取消共用页面恢复流程。只在确认当前应用且仍拥有设备控制权时有限次返回并读取结果。区分收键盘、退聊天与到首页</td><td>页面不明或已人工接管时不盲按键。无法恢复则阻止自动接续并提示。页面恢复失败不得重做好友通过或重发</td></tr>
+<tr><td>P1</td><td>明确三种状态和各自时间。好友通过凭证、开场白是否送达、是否回到首页分别记录。未核实不得合并成“成功”</td><td>界面显示具体卡点，区分无新帧、身份不符、已静默、重复或发送结果不明，不能一律显示同一条取消原因</td></tr>
+<tr><td>P1</td><td>合并同一好友事件重复生成的任务。检查 schedule 对等待超过 30 分钟事件的处理，长群发结束后复核仍有效的待办，过期项有独立原因和记录</td><td>分别做短群发和超过 30 分钟的群发测试。真实来信优先接续上下文，避免同时发模板和 AI 回复。历史未决项不自动补发</td></tr>
+</tbody></table></div>
+<p><strong>交付要求</strong>　以隔离测试重现 #420 → #425 → #25761。交回设备指令顺序、匿名页面证据时间、开场动作次数及恢复结果。不得删除身份核验或重复保护，不得用原好友和业务群重放。</p>
+<a class="navtop" href="#top">返回目录 ↑</a></section><footer>HID　 /　 本地核查　 /　 2026.12.22</footer></main></body></html>

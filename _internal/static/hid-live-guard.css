@@ -1,0 +1,13 @@
+/* HID 实时画面安全锁：hlg- 独立命名空间。 */
+.hlg-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 11px 13px; border: 1px solid rgba(96,165,250,.3); border-radius: 10px; background: rgba(37,99,235,.09); }
+.hlg-status > div { display: grid; gap: 4px; }
+.hlg-status b { color: #93c5fd; font-size: 13px; }
+.hlg-status span { color: var(--muted,#a8b6ca); font-size: 12px; }
+.hlg-status small { color: var(--muted,#94a3b8); font-size: 11px; }
+.hlg-status.ok { border-color: rgba(52,211,153,.34); background: rgba(16,185,129,.08); }
+.hlg-status.ok b { color: #86efac; }
+.hlg-status.locked { border-color: rgba(251,191,36,.32); background: rgba(217,119,6,.07); }
+.hlg-status.locked b { color: #fcd34d; }
+.hlg-locked #liveImage { cursor: not-allowed !important; filter: saturate(.72); }
+.hlg-status > button { flex: none; }
+@media (max-width: 720px) { .hlg-status { align-items: stretch; flex-direction: column; } }
