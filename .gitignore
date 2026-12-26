@@ -1,6 +1,7 @@
-# Source-only overlay: allow reviewed content-factory files, never local runtime data.
+# Source-only overlay: allow reviewed HID source files, never local runtime data.
 *
 !.gitignore
+!U2-manifest.json
 !_internal/
 _internal/*
 !_internal/extensions/
@@ -8,16 +9,21 @@ _internal/extensions/*
 !_internal/extensions/line_assets.py
 !_internal/extensions/line_maker.py
 !_internal/extensions/line_api.py
-!_internal/extensions/wechat_addons.py
-!_internal/extensions/wechat_mute.py
-!_internal/extensions/u2_review.py
 !_internal/extensions/line_agents.py
 !_internal/extensions/line_audio.py
 !_internal/extensions/line_ai.py
 !_internal/extensions/line_agent_api.py
-!_internal/extensions/line_review.py
-!_internal/extensions/lifecycle.py
+!_internal/extensions/line_bgo30.py
+!_internal/extensions/line_framing.py
 !_internal/extensions/line_organize.py
+!_internal/extensions/line_review.py
+!_internal/extensions/line_script26.py
+!_internal/extensions/lifecycle.py
+!_internal/extensions/u2_review.py
+!_internal/extensions/wechat_addons.py
+!_internal/extensions/wechat_flow30.py
+!_internal/extensions/wechat_mute.py
+!_internal/extensions/wechat_w31.py
 !_internal/extensions/tests/
 _internal/extensions/tests/*
 !_internal/extensions/tests/test_content_factory.py
@@ -30,6 +36,12 @@ _internal/extensions/tests/*
 !_internal/extensions/tests/test_ai_router_f20.mjs
 !_internal/extensions/tests/test_flow21.mjs
 !_internal/extensions/tests/test_flow22.mjs
+!_internal/extensions/tests/test_agent_f31.mjs
+!_internal/extensions/tests/test_bgo31.py
+!_internal/extensions/tests/test_shots_f32.py
+!_internal/extensions/tests/test_timing_f32.py
+!_internal/extensions/tests/test_wechat_w31.py
+!_internal/extensions/tests/wechat_schema.sql
 !_internal/static/
 _internal/static/*
 !_internal/static/hid-flow17.js
@@ -39,10 +51,31 @@ _internal/static/*
 !_internal/static/hid-cloud-config.js
 !_internal/static/hid-agent-model.js
 !_internal/static/hid-lifecycle.js
+!_internal/static/hid-wechat-addons.js
 !_internal/static/index.html
 !_internal/static/app.js
 !_internal/static/hid-u2.js
 !_internal/static/hid-unified.js
+
+# Phone 1.6.7 source: only the two reviewed files, never signing material or build output.
+!phone-app/
+phone-app/*
+!phone-app/app/
+phone-app/app/*
+!phone-app/app/build.gradle.kts
+!phone-app/app/src/
+phone-app/app/src/*
+!phone-app/app/src/main/
+phone-app/app/src/main/*
+!phone-app/app/src/main/java/
+phone-app/app/src/main/java/*
+!phone-app/app/src/main/java/com/
+phone-app/app/src/main/java/com/*
+!phone-app/app/src/main/java/com/hidcenter/
+phone-app/app/src/main/java/com/hidcenter/*
+!phone-app/app/src/main/java/com/hidcenter/phone/
+phone-app/app/src/main/java/com/hidcenter/phone/*
+!phone-app/app/src/main/java/com/hidcenter/phone/WorkerService.kt
 
 # Defensive exclusions even if a path is explicitly added later.
 *.db

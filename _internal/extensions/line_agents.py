@@ -2,7 +2,7 @@
 import re
 
 SCHEMA = "hid.content-agent.v1"
-VERSION = "20261219-U3.7-F20"
+VERSION = "20261220-F26"
 BOARDS = ("BGO", "商务KTV")
 PLATFORMS = ("dy", "xhs")
 EMOTIONS = ("笑-憋笑-吃瓜", "哭-委屈-难受", "无语-呆滞-破防", "手舞足蹈")
@@ -73,6 +73,17 @@ def _copy(board, platform, candidate):
     z["parts"] = parts
     source = candidate.get("source", "")
     z["source"] = source[:160] if isinstance(source, str) else ""
+    if platform=='dy' and "direction" in candidate and not issues:
+        from line_script26 import direct
+        direct(z,candidate.get('direction'))
+    if "story30" in candidate:
+        if board!='BGO' or platform!='dy':
+            issues.append(problem("STORY_SCOPE", "文案", "BGO 剧本信息不能用于其他路线"))
+        elif not issues:
+            import line_bgo30
+            story,missing=line_bgo30.contract(z,candidate.get('story30'),candidate.get('direction'))
+            if missing:issues.append(problem("STORY_CONTRACT", "文案", '；'.join(missing)))
+            else:z['story30']=story
     return z, issues
 
 
@@ -85,7 +96,7 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
     z, issues = _copy(board, platform, candidate)
     try:
         length, split = float(length), float(split)
-        if not 4 <= length <= 7 or not .9 <= split <= length - .9:
+        if not 3.8 <= length <= 16 or not .9 <= split <= length - .9:
             raise ValueError()
     except (TypeError, ValueError, OverflowError):
         issues.append(problem("TIMELINE_INVALID", "渲染", "片长或分段点无效"))
@@ -98,14 +109,19 @@ def storyboard_agent(board, platform, candidate, length=5.5, split=2.3):
              "text": ("我：" if dual else "") + z["parts"][0], "mood": z["mood"] if dual else "铺垫",
              "action": z["action"], "reaction_type": z["reaction_type"],
             "visual_need": "小红书独立单图／生活画面" if platform == "xhs" else board + "底图" + ("＋通用绿幕／我／" + z["action"] if dual else ""),
-            "audio_need": "独立图文不使用绿幕、配音或BGM" if platform == "xhs" else "底图静音" + ("，仅保留“我”绿幕自带音效" if dual else "")},
+            "audio_need": "独立图文不使用绿幕、配音或BGM" if platform == "xhs" else "底图静音" + ("，我使用匹配短音效或绿幕原声" if dual else "")},
             {"seq": 2, "at": split, "seconds": round(length - split, 2),
              "text": ("姐妹：" if dual else "") + z["parts"][1],
              "mood": z["partner_mood"] if dual else z["mood"],
              "action": z["partner_action"] if dual else z["action"], "reaction_type": z["reaction_type"],
              "visual_need": "小红书独立单图／文字标记" if platform == "xhs" else "通用绿幕／" + ("姐妹／" + z["partner_action"] if dual else z["action"] + "／" + z["mood"]),
-             "audio_need": "独立图文无音轨" if platform == "xhs" else "底图静音，仅保留" + ("“姐妹”绿幕自带音效，与前段分时播放" if dual else "绿幕自带音效")}
+             "audio_need": "独立图文无音轨" if platform == "xhs" else "底图静音，仅保留" + ("“姐妹”短音效或绿幕原声，与前段分时播放" if dual else "绿幕自带音效")}
         ]
+    if z.get('direction') and len(shots)==2:
+        p=z['direction']
+        for i,shot in enumerate(shots):
+            shot.update(text=z['parts'][i],visual_need=p['entry']+' '+p['actors'][min(i,p['count']-1)]+' '+p['actions'][i],
+                        audio_need=p['speech']+'，只用一条主体音效，绿幕静音')
     result = envelope("storyboard", issues, board=board, platform=platform, shots=shots,
                       fixed_matcher={"scope": board + "/" + ("抖音" if platform == "dy" else "小红书"),
                                      "index_only": True, "allow_cross_board": False,
@@ -144,7 +160,10 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
             item["at"], item["seconds"] = -1, -1
             issues.append(problem("MODEL_SHOT_TIME", "渲染", "模型分镜缺少有效时间"))
         parts = z.get("parts", [])
-        if i <= len(parts) and parts[i - 1] not in item["text"]:
+        if z.get("dialogue")=="双人补刀" and i in (1,2):
+            prefix=re.escape((z.get('direction',{}).get('actors') or ['我','姐妹'])[i-1])
+            item["text"]=re.sub("^"+prefix+r"\s*[:：]\s*", "",item["text"])
+        if i <= len(parts) and parts[i - 1] != item["text"]:
             issues.append(problem("MODEL_SHOT_COPY", "文案", "每段分镜必须对应当前路线的原台词，不得串用其他业务内容"))
         if i == 2:
             reaction = shot.get("reaction_type")
@@ -165,7 +184,9 @@ def model_storyboard_agent(board, platform, candidate, plan, length=5.5, split=2
     try:
         if len(shots) == 2:
             if z.get("dialogue") == "双人补刀" and (shots[0].get("action") != z.get("action") or shots[1].get("action") != z.get("partner_action")):
-                result["issues"].append(problem("MODEL_ROLE_EMOTION", "素材", "模型分镜必须分别使用我和姐妹的情绪标签"))
+                result["issues"].append(problem("MODEL_ROLE_EMOTION", "素材", "模型分镜须使用两位角色各自的情绪"))
+            if any(not (0<=x["at"]<=float(length) and 0<x["seconds"]<=float(length)) for x in shots) or abs(shots[0]["at"])>.001 or abs(shots[0]["seconds"]-(float(split)-.18))>.03 or abs(shots[1]["seconds"]-(float(length)-float(split)))>.03:
+                result["issues"].append(problem("MODEL_TIMING","渲染","两段起点和长度须逐项符合分镜"))
             if abs(shots[1]["at"] - float(split)) > .03:
                 result["issues"].append(problem("MODEL_SPLIT", "渲染", "第二段入点必须等于固定时间线的分段点"))
             if abs(shots[0]["seconds"] + shots[1]["seconds"] + .18 - float(length)) > .04:
@@ -277,14 +298,16 @@ def quality_agent(task):
             expected = z.get("partner_action") if dual and green_index == 1 else z.get("action")
             if layer.get("scope") != expected:
                 issues.append(problem("REACTION_ACTION", "素材", "绿幕情绪分类与对应角色标签不一致"))
-            if dual and (layer.get("label") != ("我" if green_index == 0 else "姐妹") or
+            roles=z.get('direction',{}).get('actors') or ['我','姐妹']
+            if dual and (layer.get("label") != roles[min(green_index,1)] or
                          layer.get("side") != ("左" if green_index == 0 else "右")):
-                issues.append(problem("GREEN_ROLE_POSITION", "素材", "双角色绿幕必须固定为我在左、姐妹在右"))
+                issues.append(problem("GREEN_ROLE_POSITION", "素材", "双角色顺序与左右位置须对应剧本"))
             try:volume = float(layer.get("volume", 0))
             except (TypeError, ValueError, OverflowError):volume = 0
             has_effect = any(fx.get("label") == layer.get("label") and float(fx.get("seconds", 0) or 0) > 0
                              for fx in task.get("sound_effects", []) if isinstance(fx, dict))
-            if layer.get("kind") != "视频" or not layer.get("audio") or volume <= 0 and not has_effect:
+            silent_visual = bool(task.get("copy",{}).get("story30") and z.get('direction') and volume==0 and task.get("sound_effects"))
+            if layer.get("kind") != "视频" or (not layer.get("audio") and not silent_visual) or volume <= 0 and not has_effect and not z.get('direction'):
                 issues.append(problem("GREEN_AUDIO", "渲染", "绿幕原声或同角色独立音效必须保留一路"))
         try:
             at, seconds = float(layer.get("at", 0)), float(layer.get("seconds", 0))
@@ -294,11 +317,8 @@ def quality_agent(task):
             issues.append(problem("LAYER_TIME", "渲染", "图层时间无效"))
     if platform == "xhs":
         labels = task.get("tags", [])
-        valid = isinstance(labels, list) and len(labels) in (1, 2)
-        if valid:
-            valid = bool(re.fullmatch(r"身高 [12]\d\d [\u3400-\u9fffA-Za-z]{1,8}", labels[0]))
-            if len(labels) == 2:
-                valid = valid and bool(re.fullmatch(r"(兴趣|爱好) [\u3400-\u9fffA-Za-z]{1,8}", labels[1]))
+        import line_xhs27
+        valid = line_xhs27.valid(labels)
         if not valid:
             issues.append(problem("XHS_LABEL", "文案", "小红书测试标记格式不正确"))
     roles = {x.get("role") for x in layers if isinstance(x, dict)}
@@ -336,7 +356,7 @@ def quality_agent(task):
 
 def contracts():
     return {"schema": SCHEMA, "version": VERSION, "mode": "shadow_and_model_shadow",
-            "agents": {"copy": sorted(LIMITS) + ["parts", "source"],
+            "agents": {"copy": sorted(LIMITS) + ["parts", "source", "direction"],
                        "storyboard": ["seq", "at", "seconds", "text", "mood", "action", "reaction_type", "visual_need", "audio_need"],
                        "quality": ["code", "node", "severity", "message"]},
             "fixed_program": ["素材索引", "最终素材匹配", "渲染执行", "任务队列", "状态回写", "失败重试", "人工接管", "暂停", "作废", "发布调度"],
