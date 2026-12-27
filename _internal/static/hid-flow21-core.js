@@ -12,7 +12,8 @@ function view(task,manualCurrent=1,manualHold=false){
  const states=Array(10).fill('idle'),route=routeOf(task),a=task?.auto;
  let failedStep=0,target=0,current=1,active=false,progress=0;
  if(!task){states[0]='ready';return{states,route,failedStep,target,current,active,progress,attempt:0,maxAttempts:0,status:'empty'}}
- const latest=task.receipts?.[0],verified=latest?.mode==='live'&&!latest.prepare_only&&(latest?.state==='verified'||latest?.state==='unknown'&&latest.supplement?.actual==='private'&&Number.isInteger(latest.supplement.verification_id));
+ const dispatch=task.dispatch29, latest=dispatch?.run?task.receipts?.find(x=>x.run_id===dispatch.run):task.receipts?.[0],
+ verified=(!dispatch?.run||(dispatch.phase==='verified'&&dispatch.proof===(latest?.supplement?.verification_id||latest?.verification_id)))&&latest?.mode==='live'&&!latest.prepare_only&&(latest?.state==='verified'||latest?.state==='unknown'&&latest.supplement?.actual==='private'&&Number.isInteger(latest.supplement.verification_id));
  const receiptView=(n,label)=>{
   states.fill('idle');states.fill('done',0,n);
   if(n<10)states[n]=label;

@@ -56,7 +56,11 @@ internal class WeChatNotices {
                 body.startsWith("[聊天记录]") || body.startsWith("[小程序]") -> "unknown"
             else -> "text"
         }
-        append(title, body, kind, notification.contentIntent, notification.`when`.toString() + title + body)
+        val sender = if (kind == "friend" && title in listOf("新的朋友", "新朋友")) {
+            Regex("^(.{1,40}?)请求添加你为(朋友|好友)[。！!]?$").matchEntire(body)
+                ?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() } ?: title
+        } else title
+        append(sender, body, kind, notification.contentIntent, notification.`when`.toString() + title + body)
     }
 
     @Synchronized

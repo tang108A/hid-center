@@ -187,3 +187,6 @@
 *.p12
 *.sqlite*
 /_internal/static/hid-cloud-config.js
+!/_internal/extensions/wechat_w35.py
+!/tools/verify_w35.py
+!/W35-sources.json

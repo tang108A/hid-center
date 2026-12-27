@@ -24,7 +24,7 @@ def run(snapshot):
     sql("update settings set value=? where key='platform_gate'",'{"active_platform":"wechat"}')
     sql("update devices set control_mode='auto' where id in (1,2)");c.commit()
     assert status(inbox('试甲','你好'))=='queued'
-    assert status(inbox('试甲','8877进群吗'))=='queued'
+    assert status(inbox('试甲','8877进群吗'))=='skipped'
     assert status(inbox('试甲','8877进群','group'))!='skipped'
     a=inbox();assert status(a)=='skipped'
     b=inbox('试甲','8877 进群');assert status(b)=='skipped'

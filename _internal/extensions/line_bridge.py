@@ -48,27 +48,61 @@ def check(mid,path,snap=None,live=False):
             if live and t['mode']=='dry':fail('本稿仅支持本机试运行')
             api.review(c,t,True)
     return True
-def receipts(t):
-    with closing(sqlite3.connect((a.HOME/'data/content_auto_ext.db').as_uri()+'?mode=ro',uri=True)) as c:
-        c.row_factory=sqlite3.Row
-        rows=[dict(x) for x in c.execute('select r.run_id,r.device_id,r.state,r.mode,r.run_at,r.prepare_only,r.error,r.job_id,r.version_id,r.platform from content_runs r join package_versions v on r.version_id=v.version_id where v.package_id=? order by r.rowid desc limit 10',(t['package']['id'],))]
+def bound_job(r,t,data):
+    """Require the actual dispatch, frozen version, target and output to agree."""
+    with closing(sqlite3.connect((data/'publish_ext.db').as_uri()+'?mode=ro',uri=True,timeout=3)) as db:
+        db.row_factory=sqlite3.Row
+        row=db.execute("select * from publish_jobs where job_id=?",(r['job_id'],)).fetchone()
+    if not row:return None
+    job=dict(row)
+    snap=json.loads(job['snapshot_json'])
+    if (not r['author'] or r['visibility']!='private' or r['mode']!='live' or r['prepare_only'] or
+        job['mode']!='live' or job['publish_attempted']!=1 or snap.get('prepare_only') is not False or
+        any(job[k]!=r[k] for k in ('device_id','version_id','platform','author','visibility')) or
+        job['client_token']!='content-auto-'+r['run_id'] or
+        r['platform']!={'dy':'douyin','xhs':'xhs'}.get(t['platform']) or
+        snap['media_sha256']!=t['result']['sha'] or snap['title']!=t['copy']['title']):
+        return None
+    return job
 
+def receipts(t):
+    from line_delivery26 import receipt,supplementary
+    data=a.HOME/'data'
+    with closing(sqlite3.connect((data/'content_auto_ext.db').as_uri()+'?mode=ro',uri=True)) as c:
+        c.row_factory=sqlite3.Row
+        rows=[dict(x) for x in c.execute('select r.run_id,r.device_id,r.state,r.mode,r.run_at,r.prepare_only,r.error,r.job_id,r.version_id,r.platform,r.author,r.visibility from content_runs r join package_versions v on r.version_id=v.version_id where v.package_id=? order by r.rowid desc limit 10',(t['package']['id'],))]
     for r in rows:
         r['note']=r['error']
-        if r['state']=='unknown':
-            from line_delivery26 import supplementary
-            follow=supplementary(r,a.HOME/'data')
-            if follow:r.update(supplement=follow,note=follow['note'])
-        if r['state']=='verified':
-            from line_delivery26 import receipt
-            import publish_api
-            try:
-                job=publish_api.get_job(r['job_id'])
-                if not job or not receipt(r,job,a.HOME/'data'):raise ValueError()
-                r['verification_id']=job['verification_id']
-                r['note']='私密详情双帧及存档凭证通过 · 证据 '+str(job['verification_id'])
-            except Exception:r.update(state='unknown',note='发布证据缺失或不匹配，禁止自动重发')
+        if r['state'] not in ('unknown','verified'):continue
+        try:
+            job=bound_job(r,t,data)
+            if not job:raise ValueError('unbound')
+            if r['state']=='unknown':
+                follow=supplementary(r,data)
+                if follow:r.update(supplement=follow,note=follow['note'])
+            elif receipt(r,job,data):
+                r.update(verification_id=job['verification_id'],note='私密作品已核验 · 凭证 #'+str(job['verification_id']))
+            else:raise ValueError('unverified')
+        except (sqlite3.Error,KeyError,OSError,ValueError,TypeError,AttributeError):
+            r.update(state='unknown',note='回执与本稿不匹配或凭证缺失，禁止重发')
+    for r in rows:r.pop('author',None)
     return rows
+
+def reconcile(t,dispatch,rows):
+    """The journal describes progress. The current receipt alone can prove the outcome."""
+    if not dispatch or dispatch.get('active') or dispatch.get('mode')!='private':return dispatch
+    out=dict(dispatch)
+    row=next((x for x in rows if x['run_id']==out.get('run')),None)
+    if row:
+        proof=(row.get('supplement') or {}).get('verification_id') or row.get('verification_id')
+        if (proof and out.get('package')==t['package']['id'] and out.get('version')==row['version_id']
+                and out.get('id')==t['id'] and out.get('sha')==t['result']['sha']
+                and out.get('platform')==row['platform'] and out.get('job')==row['job_id']):
+            out.update(phase='verified',attempted=True,proof=proof,error='',message=row['note'])
+            return out
+    if out.get('proof') or out.get('phase')=='verified':
+        out.update(phase='stopped',proof=None,attempted=True,error='原回执不可核实，禁止重发',message='结果待核对')
+    return out
 
 def check_request(snap,devices,prepare):
     if not snap.get('package_id'):return

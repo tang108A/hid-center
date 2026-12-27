@@ -171,8 +171,8 @@
 
   /* ---------------- 定时群发 ---------------- */
   const resultNames = {
-    stale:"错过执行时间，已跳过",gate:"未开启微信总闸，已跳过", unavailable:"设备离线、接管中或忙碌，整轮跳过", ok: "已创建批次，各手机实际结果见「运行核对」", dry: "试运行完成（未发送）", busy: "上一轮还在跑，已跳过",
-    offline: "所选手机离线，已跳过", "no-device": "没有选择设备",
+    stale:"错过执行时间，已跳过",gate:"未开启微信总闸，已跳过", unavailable:"本轮无可用设备，查看各机原因", ok: "已创建批次，各手机实际结果见「运行核对」", dry: "试运行完成（未发送）", busy: "等待上一轮结束",
+    waiting:"其他手机排队中",posting:"正在核对是否创建批次",partial:"部分手机需人工核对，其余已派发",manual:"全局人工，未执行",login:"登录已过期，请重新启用计划",offline: "所选手机离线，未执行", "no-device": "没有选择设备",
     "bad-config": "配置有误", reject: "中控拒绝", error: "执行失败",
   };
 
@@ -180,6 +180,8 @@
     const result = String(cfg.last_result || "");
     const key = result.split(":")[0];
     const parts = [cfg.enabled ? '<b class="wxa-ok">已启用</b>' : "未启用"];
+    if (cfg.slot35?.manual?.length) parts.push("转人工设备 " + esc(cfg.slot35.manual.join("、")));
+    if (cfg.slot35?.left?.length) parts.push("等待设备 " + esc(cfg.slot35.left.join("、")));
     if (cfg.next_run) parts.push("下次：" + esc(fmtTime(cfg.next_run)));
     if (cfg.last_run) parts.push("上次：" + esc(fmtTime(cfg.last_run)) + "（" + esc(resultNames[key] || result || "—") + "）");
     parts.push(cfg.dry_run !== false ? '<b class="wxa-ok">试运行，不会发送</b>' : '<b class="wxa-bad">真实群发</b>');
@@ -248,7 +250,7 @@
       root.innerHTML = `
         <form id="wxaSchedPayload" class="panel wxa-panel">
           <h2>群发内容</h2>
-          <p class="muted">这里只供定时使用，不会改变原来「批量群发」的内容。</p>
+          <p class="muted">使用通讯录模式时逐个发送，包括已免打扰的群。异常只暂停本机，其他手机继续。</p>
           <div class="wxa-grid">
             <div class="field"><label>标题</label><input name="title" required value="${esc(payload.title || "定时群发")}"></div>
             <div class="field"><label>素材</label><select name="material_id"><option value="">不选素材</option>
@@ -370,7 +372,7 @@
     box.innerHTML = (groupCfg.enabled ? '<b class="wxa-ok">进群已启用</b>' : "进群未启用（任务不会执行）") +
       " · 免打扰 " + (groupCfg.after_join.mute ? "开" : "关") +
       " · 保存通讯录 " + (groupCfg.after_join.save_contacts ? "开" : "关") +
-      " · 折叠群聊 " + (groupCfg.after_join.collapse ? '<b class="wxa-bad">开</b>' : "关") +
+      " · 折叠群聊 " + (groupCfg.after_join.collapse ? '开' : "关") +
       " · 暗号监听 " + (groupCfg.listen_codes ? "开" : "关");
   }
 
@@ -413,7 +415,7 @@
         <div class="panel wxa-panel">
           <h2>进群设置</h2>
           <p class="muted">新老好友私信暗号后，只处理该联系人发来的邀请卡。同一账号和联系人最多下发一次。</p>
-          <div class="field"><label>唯一暗号</label><input readonly id="wxaGroupCodes" value="8877进群"></div>
+          <div class="field"><label>私信包含暗号</label><input readonly id="wxaGroupCodes" value="8877进群"></div>
           <label class="wxa-check"><input id="wxaGroupListen" type="checkbox" ${groupCfg.listen_codes ? "checked" : ""}> 监听新来信暗号并自动建任务</label>
           <p class="muted wxa-warning">暗号不进入 AI 回复。静默联系人仅留存。已进群、已在群或结果不明均锁定。删除列表记录不会解除锁定。</p>
           <div class="field"><label>允许使用暗号的设备（不选表示全部）</label><select id="wxaGroupDevices" multiple size="4">${deviceOptions(groupCfg.devices)}</select></div>
@@ -427,9 +429,9 @@
             <div hidden><label>卡间隔上限（秒）</label><input id="wxaGroupMax" type="number" min="1" value="${esc(groupCfg.join_gap_sec_max)}"></div>
           </div>
           <div class="wxa-checks">
-            <label class="wxa-check"><input id="wxaGroupMute" type="checkbox" ${after.mute !== false ? "checked" : ""}> 进群后开消息免打扰</label>
-            <label class="wxa-check"><input id="wxaGroupSave" type="checkbox" ${after.save_contacts !== false ? "checked" : ""}> 保存到通讯录</label>
-            <label class="wxa-check"><input id="wxaGroupCollapse" type="checkbox" ${after.collapse === true ? "checked" : ""}> 折叠该聊天（默认不折叠）</label>
+            <label class="wxa-check"><input id="wxaGroupMute" type="checkbox" checked disabled> 进群后开消息免打扰</label>
+            <label class="wxa-check"><input id="wxaGroupSave" type="checkbox" checked disabled> 保存到通讯录</label>
+            <label class="wxa-check"><input id="wxaGroupCollapse" type="checkbox" checked disabled> 折叠该群聊天</label>
           </div>
           <div class="actions wxa-actions">
             <button id="wxaGroupSaveCfg" class="btn secondary" type="button">只保存</button>
@@ -484,7 +486,7 @@
     const events = new Map();
     const jobs = new Map((d.friends || []).map(f => [f.assignment,f]));
     const seen = new Set();
-    const states = {expired:"已过期，未执行",inactive:"未启用",new:"等待处理",armed:"待分派",muted:"已静默",checking:"核验中",ready:"等待发送",stopped:"已停止"};
+    const states = {expired:"已过期，未执行",inactive:"未启用",new:"等待处理",armed:"待分派",muted:"已静默",checking:"核验中",ready:"等待发送",stopped:"已停止",identity:"申请人不明，待核对",executed:"手机已执行"};
     const out=[];
     for (const item of (d.log || [])) {
       if(item.event !== "friend32") continue;
@@ -517,6 +519,10 @@
       esc(pageNames[x.page] || x.page) + '<div class="muted">' + esc(x.page_reason || "") + "</div>",
       (x.alert ? '<b class="wxa-bad">' + esc(x.alert) + "</b>" : "—") + (x.page === "stuck" ? "<div>" + btn('data-w31-page="' + x.id + '"', "手机已处理，重新核对") + "</div>" : ""),
     ]), "没有设备") + "</div>" +
+    ((d.busy||[]).length||(d.wait||[]).length||(d.uncertain||[]).length ? '<div class="panel wxa-panel"><h2>待核对与排队</h2>' +
+      (d.busy||[]).map(x=>'<p class="wxa-bad">'+name(x.device)+' 已转人工 · '+esc(x.reason)+'</p>').join('') +
+      (d.wait||[]).map(x=>'<p>'+name(x.device)+' · '+Number(x.n)+' 条来信等群发结束并核实首页</p>').join('') +
+      ((d.uncertain||[]).length ? table(["手机","联系人","指令","结果未知，先核对手机"], d.uncertain.map(x=>[name(x.device),esc(x.name),'#'+Number(x.cmd),btn('data-w35-checked="'+Number(x.cmd)+'"', "已核对，只恢复新来信")]),"") : "")+'</div>' : '') +
     '<div class="panel wxa-panel"><h2>首次来信，等你核实</h2><p class="muted">中控看不到这些联系人是否被免打扰或屏蔽，所以没有打开聊天。核实后只影响以后的来信，旧消息不会补发。</p>' +
       '<label class="wxa-check"><input id="w31First" type="checkbox" ' + (d.first_contact === "hold" ? "checked" : "") + "> 首次来信先等人工核实</label>" +
       table(["手机", "联系人", "时间", "操作"], d.first.map((x) => [name(x.device_id), esc(x.contact), utc(x.created_at), '<div class="wxa-row-actions">' +
@@ -525,7 +531,9 @@
     '<div class="panel wxa-panel"><h2>最近群发，按手机看</h2><p class="muted">一台失败不代表整批失败。已成功的手机不用重发。</p>' +
       table(["批次", "手机", "已发", "结果", "卡在哪"], d.batches.flatMap((b) => b.devices.map((x) => ["#" + b.id + " " + esc(b.title) + '<div class="muted">' + utc(b.created_at) + "</div>", name(x.device), x.sent + " 个群", esc(batchNames[x.status] || x.status),
         esc(x.why || "") + '<div class="muted">' + esc([x.step, x.error].filter(Boolean).join(" · ")) + "</div>"])), "还没有群发记录") + "</div>" +
-    '<div class="panel wxa-panel"><h2>好友接待明细 · W32</h2><p class="muted">收到好友通知只表示入库。发送以手机操作回执为准，未确认对方已读。</p>' +
+    ((d.follows||[]).length ? '<div class="panel wxa-panel"><h2>最近跟进</h2><p class="muted">满 24 小时后，在 10:00–20:00 跟进一次。停止或取消的消息不会补发。</p>'+
+      table(["手机","最早跟进时间","状态","任务"],d.follows.map(x=>[name(x.device),utc(x.due),esc(x.state==="waiting"&&!x.capable ? "等待 1.6.8 核实首页" : ({waiting:"等待时间与接待条件",cancelled:"来信或接待状态变化",paused:"到期时已暂停",scheduled:"已排队",stopped:"未核实，停止",executed:"手机已执行",expired:"已过期",skipped:"已跳过"})[x.state]||x.state),x.task?"#"+Number(x.task):"—"]),"")+'</div>' : '') +
+    '<div class="panel wxa-panel"><h2>好友接待明细 · W35</h2><p class="muted">收到好友通知只表示入库。发送以手机操作回执为准，未确认对方已读。</p>' +
     table(["手机 / 时间","来信 / 任务","通过好友","开场白","回到首页","原因"],friendRows32(d).map(x=>[name(x.device)+'<div class="muted">'+utc(x.at)+'</div>', (x.inbox?"#"+x.inbox:"—")+" / "+(x.assignment?"#"+Number(x.assignment):"—"),esc(x.accepted),esc(x.greeting),esc(x.home),esc(x.last_error || "")]),"还没有记录") + "</div>";
   }
 
@@ -534,11 +542,14 @@
     const draw = async () => { root.innerHTML = statusHtml(await extApi("/api/admin/w31/status")); };
     root.innerHTML = '<div class="panel"><p class="muted">正在读取…</p></div>';
     root.onclick = async (event) => {
-      const b = event.target.closest("[data-w31-page],[data-w31-inbox]");
+      const b = event.target.closest("[data-w31-page],[data-w31-inbox],[data-w35-checked]");
       if (!b) return;
       b.disabled = true;
       try {
-        if (b.dataset.w31Page) { await post("/api/admin/w31/page/" + b.dataset.w31Page + "/recheck"); note("会让手机重新核对一次首页"); }
+        if (b.dataset.w35Checked) {
+          if (!confirm("已经核对手机上的发送结果？恢复后只接收新的来信，旧消息不会重发。")) { b.disabled=false; return; }
+          await post("/api/admin/w35/checked/"+b.dataset.w35Checked);note("已解除本次发送保护，未重发");
+        } else if (b.dataset.w31Page) { await post("/api/admin/w31/page/" + b.dataset.w31Page + "/recheck"); note("会让手机重新核对一次首页"); }
         else { await post("/api/admin/w31/contact/" + b.dataset.w31Inbox, { action: b.dataset.act }); note("已登记，旧消息没有补发"); }
         await draw();
       } catch (e) { b.disabled = false; note(e.message, true); }

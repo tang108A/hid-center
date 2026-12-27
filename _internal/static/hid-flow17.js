@@ -61,7 +61,7 @@ function config29(){
 }
 const stageNames=['任务','平台','业务与选图','文案','分镜','素材匹配','自动检查','合成与验片','预检与执行','发布回执'];
 const stateNames={ready:'待创建',idle:'尚未开始',current:'等待处理',hold:'受阻',active:'进行中',done:'已通过',fault:'需处理'};
-const status28=()=>t?.receipts?.[0];
+const status28=()=>t?.dispatch29?.run?t?.receipts?.find(x=>x.run_id===t.dispatch29.run):t?.receipts?.[0];
 const issue28=()=>flowView.failedStep||flowView.states.indexOf('hold')+1;
 function cause28(){
  let n=issue28(),a=t?.auto||{},r=status28();
@@ -137,7 +137,7 @@ function fit(){
 function nodeSummary(n){
  const name=steps[n-1]?.[0]||'节点',a=t?.auto,frame=t?.result?.meta?.frame_check,audioCheck=frame?.audio_check;
  const ai=n===4?(a?.ai?.status==='ready'?'已调用 · '+(a.ai.models?.copy||a.ai.model||'真实模型')+(a.ai.cached?.copy?' · 幂等复用':''):'本地兜底 · '+(a?.ai?.message||'未调用')):n===5?(a?.ai?.degraded?.storyboard?'本地兜底 · '+a.ai.degraded.storyboard:a?.storyboard_review?(a.storyboard_review.external_model?'已调用并复核 · '+(a.ai.models?.storyboard||''):'本地规则'):a?.ai?.status==='ready'?'已调用':'本地兜底'):n===7?(a?.quality?.ai_review?'本地规则 + AI 结构化复核 · '+(a?.ai?.models?.quality||''):'本地机器规则'+(a?.ai?.degraded?.quality?' · AI 已降级':'')):'不适用';
- let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'1 号机只读预检 · 总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.auto_receipt?.note||t?.receipts?.[0]?.note||'没有平台发布成功回执'})[n]||'';
+ let summary=({1:'三选一创建任务；队列已归入此节点',2:t?ps[t.platform]:'待选择平台',3:t?(t.platform==='xhs'?'独立图文，抖音板块已切断':t.board):'待抖音业务分叉',4:t?.copy?.parts?.join(' / ')||'尚无文案',5:t?.timeline?.map(x=>x.at+'s '+x.text).join('；')||'尚无分镜',6:t?(t.layers.length+' 个画面图层 · '+(t.sound_effects?.length||0)+' 条独立音效'):'尚未匹配',7:a?.quality?.decision||t?.qc?.reason||'尚未质检',8:frame?frame.decoded_frames+'/'+frame.expected_frames+' 帧 · 音频 '+(audioCheck?.metrics?.rms_db??'—')+' dB':'尚未渲染',9:'1 号机只读预检 · 总闸 '+(state.platform_gate?.active_platform||'paused'),10:t?.dispatch29?.error||status28()?.supplement?.note||status28()?.note||t?.auto_receipt?.note||'没有平台发布成功回执'})[n]||'';
  const failure=t?.auto?.error||t?.reason||'';
  const body='<section class="wnode-summary"><dl><dt>任务名</dt><dd>'+esc(t?.copy?.title||'尚未创建')+'</dd><dt>状态</dt><dd>'+esc(t?.state||'待创建')+'</dd><dt>有没有调 AI</dt><dd>'+esc(ai)+'</dd><dt>结果摘要</dt><dd>'+esc(summary)+'</dd></dl>'+(failure?'<p class="wfailure">失败原因：'+esc(failure)+'</p>':'')+'</section>';
  modal(num(n)+'　'+name,body,(!t?btn('新建任务','new','accent'):'')+(a&&['failed','blocked'].includes(a.status)?btn('重新自动跑','auto_retry','accent'):'')+(t?btn('完整日志 / 二级页','nodefull:'+n):'')+btn('关闭','close','accent'),'drawer')

@@ -177,8 +177,7 @@ def schedule_cfg() -> dict:
 
 def group_cfg() -> dict:
     cfg = get_cfg("group_join", GROUP_DEFAULT)
-    if not isinstance(cfg.get("after_join"), dict):
-        cfg["after_join"] = dict(GROUP_DEFAULT["after_join"])
+    cfg["after_join"] = dict(mute=True,collapse=True,save_contacts=True)
     return cfg
 
 
@@ -273,14 +272,16 @@ def schedule_first(cfg: dict, now: datetime) -> Optional[datetime]:
         return first if first <= end else None
     start, end = _window(cfg, now)
     if now < start:
-        return start
+        yesterday=start-timedelta(days=1)
+        if now>end-timedelta(days=1):return start
+        start,end=yesterday,end-timedelta(days=1)
     if now <= end:
         slots = int((now - start).total_seconds() // step.total_seconds()) + 1
         nxt = start + slots * step
         if nxt <= end:
             return nxt
     if cfg.get("repeat_daily", True):
-        return _window(cfg, now + timedelta(days=1))[0]
+        return start + timedelta(days=1)
     return None
 
 
@@ -290,11 +291,12 @@ def schedule_advance(cfg: dict, fired: datetime) -> Optional[datetime]:
     if cfg.get("mode") == "interval":
         end = parse_dt(cfg.get("window_end"))
         return nxt if end and nxt <= end else None
-    _, end = _window(cfg, fired)
+    start, end = _window(cfg, fired)
+    if fired<start:start,end=start-timedelta(days=1),end-timedelta(days=1)
     if nxt <= end:
         return nxt
     if cfg.get("repeat_daily", True):
-        return _window(cfg, fired + timedelta(days=1))[0]
+        return start + timedelta(days=1)
     return None
 
 
@@ -335,7 +337,7 @@ def fire_schedule(cfg: dict) -> str:
     body["title"] = str(body.get("title") or "定时群发")
     try:
         res = MAIN_CLIENT.call("/api/admin/campaigns", "POST", body)
-        return "ok:%s" % (res.get("id") or "")
+        return "ok:%s" % res["id"] if res.get("id") else "error:没有收到批次编号"
     except Exception as exc:
         log.exception("campaign fire failed")
         return "error:%s" % str(exc)[:180]
@@ -353,6 +355,7 @@ def save_schedule(body: dict) -> dict:
     cfg["duration_hours"] = max(0.5, min(168, float(cfg.get("duration_hours") or 6)))
     cfg["dry_run"] = bool(cfg.get("dry_run", True))
     want = body.get("enabled")
+    if want is not None:cfg.pop("slot35",None)
     if cfg.get("enabled") and want is None and not cfg["dry_run"]:
         raise HTTPException(409,"请先停用，或点击启用并确认真实群发")
     if want is True:
@@ -442,6 +445,7 @@ def save_group_config(body: dict) -> dict:
     elif body.get("enabled") is False:
         cfg["enabled"] = False
     cfg["codes"]=["8877进群"]
+    cfg["after_join"]=dict(mute=True,collapse=True,save_contacts=True)
     put_cfg("group_join", cfg)
     w30.configure(APP_DB,cfg)
     return cfg
@@ -493,6 +497,7 @@ def dispatch_group_task(task: sqlite3.Row, cfg: dict) -> None:
                 (iso(datetime.now() + timedelta(minutes=1)), reason, iso(datetime.now()), task["id"]),
             )
         return
+    if not w35.ready_page(APP_DB,task["device_id"]):return
     if not w30.group_ready(APP_DB,cfg,task,True):
         with addon_db() as db:
             db.execute("UPDATE group_tasks SET status='cancelled',last_error='无有效暗号、已处理、已静默或账号变化',updated_at=? WHERE id=?", (iso(datetime.now()),task["id"]))
@@ -636,45 +641,120 @@ def dispatch_due_group_tasks(cfg: dict) -> None:
 
 def monitor_inbox(cfg: dict) -> None:
     active=wechat_active()
+    w35.check_home(APP_DB,active)
     w31.tick(APP_DB,active)
+    w35.release(APP_DB,active)
     w30.group_events(APP_DB,cfg,create_group_task,active)
     with app_db() as main:
         muted=[(r[0],) for r in main.execute("SELECT task FROM w30_groups WHERE state='muted' AND task IS NOT NULL")]
     if muted:
         with addon_db() as db:
             db.executemany("UPDATE group_tasks SET status='cancelled',last_error='联系人已静默',next_run_at='' WHERE id=? AND status IN ('waiting','paused')",muted)
-    w30.schedule(APP_DB,device_ready,active,lambda dev:w31.home(APP_DB,dev))
+    w30.schedule(APP_DB,device_ready,active,lambda dev:w31.home(APP_DB,dev) and w35.ready_page(APP_DB,dev))
     observer.tick(active)
+    w35.follow(APP_DB,active,device_ready)
 
+
+def scheduled35(cfg, now, nxt):
+    """Reserve the slot before POST. An uncertain result is never sent a second time."""
+    if not wechat_active():return
+    ids=list(dict.fromkeys(int(x) for x in cfg.get("payload",{}).get("device_ids",[]) if str(x).isdigit()))
+    key=iso(nxt)
+    old=cfg.get("slot35") or {}
+    prior=json.dumps(old,sort_keys=True)
+    slot=old if old.get("time")==key else dict(time=key,left=ids,done=[],manual=[],posting=[])
+    if slot["posting"]:
+        for dev in slot["posting"]:
+            w35.stop_device(APP_DB,dev,"上次批次创建结果未知，核对后再恢复")
+            slot["manual"].append(dev)
+        slot["posting"]=[]
+    if not cfg.get('dry_run',True) and slot['left']:
+        w35.priority(APP_DB,slot['left'])
+    ready=[]
+    waiting=[]
+    for dev in slot["left"]:
+        ok,why=device_ready(dev)
+        if ok:ready.append(dev)
+        elif why in ("群发进行中","其他任务进行中","已有手机指令排队"):
+            waiting.append(dev)
+        elif why=="微信总闸未开启":return
+        else:
+            slot["manual"].append(dev)
+            if not cfg.get("dry_run",True):
+                w35.stop_device(APP_DB,dev,why+"，本机该轮未发，请人工核对")
+    with app_db() as db:
+        busy=db.execute("select 1 from campaigns where status='active'").fetchone()
+    if busy:
+        waiting+=ready
+        ready=[]
+    slot["left"]=waiting
+    cfg["slot35"]=slot
+    result="busy" if waiting else "unavailable"
+    if ready:
+        slot["posting"]=ready
+        cfg["last_result"]="posting"
+        put_cfg("campaign_schedule",cfg)
+        result=fire_schedule(dict(cfg,payload=dict(cfg["payload"],device_ids=ready)))
+        if result.startswith("ok:") or result=="dry":
+            slot["done"].extend(ready)
+            slot.setdefault("batches",[]).append(result)
+        elif result in ("busy","gate","manual","unavailable"):
+            slot["left"]+=ready
+        else:
+            for dev in ready:
+                slot["manual"].append(dev)
+                if not cfg.get("dry_run",True):
+                    w35.stop_device(APP_DB,dev,"创建批次结果不明，不自动补发")
+        slot["posting"]=[]
+    if slot["left"]:
+        result="waiting"
+    else:
+        future=schedule_advance(cfg,nxt)
+        if future and future<=now:
+            future=schedule_first(cfg,now) if cfg["mode"]!="interval" else next_interval35(cfg,future,now)
+        cfg["next_run"]=iso(future) if future else ""
+        cfg["enabled"]=bool(future)
+        if slot["manual"]:result="partial" if slot["done"] else "unavailable"
+        elif slot.get("batches"):result=slot["batches"][-1]
+    if result=="waiting" and cfg.get("last_result")==result and prior==json.dumps(slot,sort_keys=True):return
+    cfg["last_result"]=result
+    cfg["last_run"]=iso(datetime.now())
+    put_cfg("campaign_schedule",cfg)
+    if not cfg.get('dry_run',True):
+        with sqlite3.connect(APP_DB,timeout=5) as db:
+            db.executemany("delete from w35_due where device=?",[(i,) for i in ids if i not in slot["left"]])
+
+def next_interval35(cfg,future,now):
+    while future and future<=now:future=schedule_advance(cfg,future)
+    return future
 
 def tick() -> None:
     manual = ops_api.is_manual()
+    if not manual and wechat_active():w35.monitor_batches(APP_DB)
     cfg = schedule_cfg()
-    if not manual and cfg.get("enabled") and (cfg.get("dry_run",True) or "schedule" in MAIN_CLIENT.sessions):
-        nxt = parse_dt(cfg.get("next_run"))
-        now = datetime.now().replace(second=0, microsecond=0)
-        if nxt and nxt <= now:
-            if now-nxt>timedelta(minutes=2):
-                result="stale"
-                nxt=now
+    if cfg.get("enabled"):
+        nxt=parse_dt(cfg.get("next_run"))
+        now=datetime.now().replace(second=0,microsecond=0)
+        if nxt and now>=nxt:
+            if manual or not wechat_active():
+                # A deliberate pause cannot be undone by restarting a worker.
+                if not (cfg.get('slot35') or {}).get('posting'):
+                    future=schedule_advance(cfg,nxt)
+                    if future and future<=now:
+                        future=schedule_first(cfg,now) if cfg["mode"]!="interval" else next_interval35(cfg,future,now)
+                    cfg.update(last_result="manual" if manual else "gate",last_run=iso(datetime.now()),enabled=bool(future),next_run=iso(future) if future else "")
+                    put_cfg("campaign_schedule",cfg)
+            elif not cfg.get("dry_run",True) and "schedule" not in MAIN_CLIENT.sessions:
+                if cfg.get("last_result")!="login":
+                    cfg["last_result"]="login"
+                    put_cfg("campaign_schedule",cfg)
             else:
-                result=fire_schedule(cfg)
-            fired = nxt
-            upcoming = schedule_advance(cfg, fired)
-            if result.startswith("error:"):
-                # 连接中断无法判定下发结果，禁止自动补发。
-                upcoming = None
-            cfg["last_run"] = iso(datetime.now())
-            cfg["last_result"] = result
-            cfg["next_run"] = iso(upcoming) if upcoming else ""
-            cfg["enabled"] = bool(upcoming)
-            put_cfg("campaign_schedule", cfg)
+                scheduled35(cfg,now,nxt)
     gcfg = group_cfg()
     poll_group_commands(gcfg)
     monitor_inbox(gcfg)
     if not manual and gcfg.get("enabled") and "group" in MAIN_CLIENT.sessions:
         dispatch_due_group_tasks(gcfg)
-
 
 TICK_LOCK = threading.Lock()
 
@@ -718,7 +798,7 @@ import profiles_api
 import publish_api
 import ops_api
 import content_auto_api
-import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30,wechat_w31 as w31
+import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30,wechat_w31 as w31,wechat_w35 as w35
 observer=w30.Observer(APP_DB)
 u2_verify.install(app,require_browser_admin,APP_DB)
 u2_review.install(app,require_browser_admin,APP_DB)
@@ -787,7 +867,7 @@ async def http_error(_: Request, exc: HTTPException):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version":"20261219-U3.9-F22.2","wechat_revision":w30.VERSION,"reception_patch":"20261227-W33","features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
+    return {"ok": True, "version":"20261219-U3.9-F22.2","wechat_revision":w30.VERSION,"reception_patch":"20261227-W33","wechat_delivery":w35.VERSION,"features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
 
 
 @app.get("/api/admin/campaign-schedule")
@@ -820,7 +900,26 @@ def run_confirmed(body,request):
         raise HTTPException(400, "真实群发需要二次确认")
     if not cfg["dry_run"]:
         MAIN_CLIENT.authorize("schedule",request)
-    result = fire_schedule(cfg)
+    payload=cfg.get("payload") or {}
+    ids=list(dict.fromkeys(int(i) for i in payload.get("device_ids",[])))
+    available,stopped=[],[]
+    if not cfg.get("dry_run",True) and wechat_active():
+        for dev in ids:
+            ok,reason=device_ready(dev)
+            if ok:available.append(dev)
+            elif reason in ("手机或板子离线","设备停用或不存在","人工接管中"):
+                stopped.append(dev)
+                if reason!="设备停用或不存在":
+                    w35.stop_device(APP_DB,dev,reason+"，本机本次未发")
+            else:
+                return {"ok":False,"result":"busy","cfg":cfg}
+    if available:
+        result=fire_schedule(dict(cfg,payload=dict(payload,device_ids=available)))
+        if result.startswith('error:'):
+            for dev in available:w35.stop_device(APP_DB,dev,'创建批次结果不明，请核对进度')
+    else:
+        result='unavailable' if stopped else fire_schedule(cfg)
+    if stopped and result.startswith('ok:'):result='partial'
     cfg["last_run"] = iso(datetime.now())
     cfg["last_result"] = result
     put_cfg("campaign_schedule", cfg)
@@ -925,6 +1024,7 @@ def startup() -> None:
     w31.install(APP_DB)
     import wechat_w33
     wechat_w33.deploy(APP_DB)
+    w35.deploy(APP_DB)
     publish_api.start_worker()
     content_auto_api.start_worker()
     resumed=line_api.resume_autos()

@@ -46,7 +46,7 @@ def triggers():
         update inbox_items set status='skipped' where id=new.id; end""",
     w31_first=f"""after insert on inbox_items when new.kind in ('text','image','note') and new.status='queued'
         and coalesce((select value from w31_config where key='first_contact'),'hold')='hold'
-        and not {NOTICE.format('new.text')} and not (new.kind='text' and replace(trim(new.text),' ','')='8877进群')
+        and not {NOTICE.format('new.text')} and not (new.kind='text' and instr(replace(replace(replace(replace(replace(trim(new.text),' ',''),char(9),''),char(10),''),char(13),''),'　',''),'8877进群')>0)
         and not {KNOWN} begin
         insert or ignore into hid_u2_review(inbox_id,reason,prior_status) values(new.id,'{FIRST}',new.status);
         update inbox_items set status='manual' where id=new.id and status in ('queued','manual'); end""",
@@ -70,9 +70,9 @@ def triggers():
         update assignments set status='cancelled',stop_repeat=1,last_error='{STUCK}' where id=new.assignment_id;
         insert or ignore into hid_u2_review(inbox_id,reason,prior_status) select inbox_id,'{STUCK}','queued' from assignments where id=new.assignment_id and inbox_id is not null;
         update inbox_items set status='manual' where id=(select inbox_id from assignments where id=new.assignment_id) and status in ('queued','doing'); end""",
-    w31_exclusive=f"""after insert on commands when {STEP} in ('open_inbox','accept_friend')
-        and exists(select 1 from chat_groups g join campaigns p on p.id=g.campaign_id join assignments a on a.chat_group_id=g.id
-          where g.device_id=new.device_id and p.status='active' and g.status='running' and a.status='running' and a.id<>new.assignment_id)
+    w31_exclusive=f"""after insert on commands when {STEP} in ('open_inbox','accept_friend') and new.status='queued'
+        and exists(select 1 from chat_groups g join campaigns p on p.id=g.campaign_id
+          where g.device_id=new.device_id and p.status='active' and g.status in ('pending','running'))
         begin
         update commands set status='cancelled',detail='群发期间不打开聊天' where id=new.id;
         update assignments set status='cancelled',stop_repeat=1,last_error='群发期间收到，已留存待人工处理' where id=new.assignment_id;
@@ -145,11 +145,14 @@ def step(c,page,active):
         return
     if check:
         if check['status'] in ('queued','delivered'):return
-        # The trigger already recorded a real home page. Anything else, even a bare "done", is no proof.
+        if c.execute("select 1 from sqlite_master where name='w35_home'").fetchone() and c.execute("select 1 from w35_home where cmd=?",(check['id'],)).fetchone():return
+        # Only a matching home receipt may proceed.
         tries=page['tries']+1;detail=(check['detail'] or '没有返回页面信息')[:200]
         if tries>=TRIES:stuck(c,page,detail)
         else:c.execute(f"update w31_page set check_cmd=null,tries=?,reason=?,next_at=strftime('%Y-%m-%d %H:%M:%f','now','+{RETRY_WAIT} seconds') where device=?",(tries,detail,dev))
         return
+    if c.execute("""select 1 from chat_groups g join campaigns p on p.id=g.campaign_id where g.device_id=?
+            and p.status='active' and g.status in ('running','pending')""",(dev,)).fetchone():return
     if not fresh or c.execute(f"select ?>{NOW}",(page['next_at'] or '',)).fetchone()[0]:return
     if c.execute("select 1 from commands where device_id=? and status in ('queued','delivered')",(dev,)).fetchone():return
     if c.execute("""select 1 from assignments a where a.device_id=? and a.status='running'
@@ -217,6 +220,7 @@ def explain(cmd):
     if cmd['status'] in ('queued','w30_hold','w31_hold'):return '排队中'
     if cmd['status']=='delivered':return '已领取，等待回执'
     if not cmd['delivery_count']:return '未领取，手机没有执行'
+    if cmd['action']=='wechat' and any(x in str(cmd['detail'] or '') for x in ('未确认微信清空','不确定是否发送','无回执')):return UNKNOWN
     if cmd['status']=='failed' and cmd['detail'] not in ('','超时',None):return '设备明确报告失败'
     return '已领取，执行结果未知，不要重发'
 
@@ -252,7 +256,7 @@ def status(path):
         for f in friends:
             f['accepted']='已通过' if f['accepted']=='已通过好友并核对会话' else '未确认'
             s,_,n=(f['greeting'] or '').partition(':')
-            f['greeting']='已送达' if s=='done' else '未发送' if not s or n=='0' else '结果未知，不要重发'
+            f['greeting']='手机已执行，未核对送达' if s=='done' and n!='0' else '未发送' if not s or n=='0' else '结果未知，不要重发'
             f['home']={'home':'已回首页','stuck':'未确认，已暂停'}.get(f['home'],'待核对')
         held=rows("""select i.id,i.device_id,i.contact,i.kind,i.created_at from hid_u2_review r join inbox_items i on i.id=r.inbox_id
             where r.reason=? and coalesce(r.decision,'')='' and i.status='manual'
@@ -262,13 +266,30 @@ def status(path):
         log=rows("select device,assignment,event,detail,at from w31_log where event<>'friend32' order by id desc limit 20")
         log+=rows("""select device,assignment,'friend32' event,inbox_id||':'||state detail,created at
                     from w30_events where kind='friend' order by inbox_id desc limit 100""")
-    return dict(version=VERSION,devices=devices,batches=batches,friends=friends,first=held,notices=notices,first_contact=mode[0] if mode else 'hold',log=log)
+        uncertain,busy,wait,follows=[],[],[],[]
+        if c.execute("select 1 from sqlite_master where name='w35_uncertain'").fetchone():
+            uncertain=rows("select device,name,cmd,at from w35_uncertain order by at desc")
+            follows=rows("""select f.device,f.due,f.state,f.task,
+                    (select detail from commands where device_id=f.device and action='wechat' and status='done'
+                     and json_extract(payload,'$.operation')='scroll_home_top' order by id desc limit 1)='微信会话列表已回到顶部 W35' capable
+                    from w35_follow f order by f.origin desc limit 20""")
+            busy=rows("select device,batch,reason from w35_device order by device")
+            wait=rows("select device,count(*) n from w35_wait group by device")
+    return dict(follows=follows,uncertain=uncertain,busy=busy,wait=wait,version=VERSION,devices=devices,batches=batches,friends=friends,first=held,notices=notices,first_contact=mode[0] if mode else 'hold',log=log)
 
 def routes(app,auth,path):
     from fastapi import HTTPException,Request
     @app.get('/api/admin/w31/status')
     def read(request:Request):
         auth(request);return status(path)
+    @app.post('/api/admin/w35/checked/{cmd}')
+    def checked(cmd:int,request:Request):
+        auth(request)
+        with closing(connect(path)) as c,c:
+            rec=c.execute("delete from w35_uncertain where cmd=? returning device",(cmd,)).fetchone()
+            if not rec:raise HTTPException(409,'此项已处理，请刷新')
+            c.execute("insert into w31_log(device,event,detail) values(?,'cleared35',?)",(rec[0],'人工已核对指令 #'+str(cmd)+'，旧消息不补发'))
+        return {'ok':True}
     @app.post('/api/admin/w31/page/{device}/recheck')
     def again(device:int,request:Request):
         auth(request)

@@ -72,7 +72,7 @@ def install(path,cfg):
               AND l.account_key=new.account_key AND (json_array_length(g.devices)=0
               OR new.device_id IN (SELECT value FROM json_each(g.devices)))) THEN 'new' ELSE 'inactive' END
             WHERE new.kind='text' AND new.status NOT IN ('echo','skipped')
-              AND replace(replace(replace(replace(replace(trim(new.text),' ',''),char(9),''),char(10),''),char(13),''),'　','')='8877进群';
+              AND instr(replace(replace(replace(replace(replace(trim(new.text),' ',''),char(9),''),char(10),''),char(13),''),'　',''),'8877进群')>0;
           INSERT OR IGNORE INTO w30_events(inbox_id,kind,device,account,name,state)
             SELECT new.id,'friend',new.device_id,new.account_key,trim(new.contact),'new'
             WHERE new.kind='friend' AND trim(coalesce(new.event_id,''))<>'' AND new.status NOT IN ('skipped','echo')
@@ -170,6 +170,9 @@ def install(path,cfg):
               OR (coalesce(new.step_index,0)=0 AND coalesce(json_extract(new.payload,'$.operation'),'')<>'accept_friend')
               OR (new.step_index>0 AND NOT EXISTS(SELECT 1 FROM commands p WHERE p.assignment_id=new.assignment_id
                 AND p.status='done' AND p.detail='已通过好友并核对会话' AND json_extract(p.payload,'$.operation')='accept_friend')));
+            UPDATE commands SET payload=json_set(payload,'$.contact',(SELECT name FROM w30_events WHERE assignment=new.assignment_id AND kind='friend'))
+              WHERE id=new.id AND status IN ('queued','w31_hold') AND json_valid(payload) AND json_extract(payload,'$.operation')='accept_friend'
+               AND EXISTS(SELECT 1 FROM w30_events WHERE assignment=new.assignment_id AND kind='friend');
             UPDATE commands SET status='w30_hold' WHERE id=new.id AND status='queued' AND new.step_index>0
               AND NOT EXISTS(SELECT 1 FROM w30_events WHERE assignment=new.assignment_id AND state='ready');
             UPDATE assignments SET status='cancelled',stop_repeat=1,last_error='好友身份未核实或出现重复动作，停止开场白'
@@ -221,7 +224,9 @@ def group_ready(path,cfg,t,reserve=False):
         r=c.execute("""select g.* from w30_groups g join w30_live l on l.id=g.device and l.account_key=g.account
               where task=? and source=? and g.name=? and device=? and g.state='pending' and command is null""",
               (t['id'],t['source_inbox_id'],t['contact'],t['device_id'])).fetchone()
-        if not r or muted(c,r['account'],r['name']):return False
+        if not r or muted(c,r['account'],r['name']) or c.execute("select 1 from contact_states where account_key=? and trim(contact)=? and closed_for_manual=1",(r['account'],r['name'])).fetchone():return False
+        if c.execute("select 1 from sqlite_master where name='w35_uncertain'").fetchone() and c.execute(
+            "select 1 from w35_uncertain where device=? and account=? and name=?",(r['device'],r['account'],r['name'])).fetchone():return False
         if reserve:
             c.execute("update w30_groups set state='reserved',updated=CURRENT_TIMESTAMP where task=?",(t['id'],))
         return True
@@ -237,6 +242,12 @@ def schedule(path,ready,active,home=lambda dev:True):
                 c.execute("update w30_events set state=? where inbox_id=?",(why,w['inbox_id']))
                 c.commit()
                 continue
+            if not valid(name) or name in ('新的朋友','新朋友','朋友推荐','微信','未知联系人',''):
+                # A notification badge alone doesn't identify a person. Never tap the first pending applicant.
+                c.execute("update w30_events set state='identity' where inbox_id=? and state='new'",(w['inbox_id'],))
+                c.execute("insert into w31_log(device,event,detail) values(?,'identity35','申请人不明确，未点击，请核实新的朋友')",(dev,))
+                c.commit()
+                continue
             if not ready(dev)[0] or not home(dev):continue
             c.execute('begin immediate')
             if c.execute("select 1 from assignments where device_id=? and status in ('scheduled','running','held','pending')",(dev,)).fetchone():
@@ -245,7 +256,7 @@ def schedule(path,ready,active,home=lambda dev:True):
             if not t or not c.execute("update w30_events set state='armed' where inbox_id=? and state='new'",(w['inbox_id'],)).rowcount:
                 c.rollback();continue
             greeting=t['content'].strip()
-            plan=json.dumps([dict(op='wechat',operation='accept_friend'),dict(op='wechat',operation='prepare'),
+            plan=json.dumps([dict(op='wechat',operation='accept_friend',contact=name),dict(op='wechat',operation='prepare'),
                 dict(op='deliver_text',text=greeting),dict(op='wechat',operation='restore_focus'),
                 dict(op='hid_paste',send_enter=False),dict(op='wechat',operation='send_text',text=greeting)],ensure_ascii=False)
             c.execute("update tasks set status='active',repeat=0,max_retries=0,repeat_limit=1 where id=?",(t['id'],))
@@ -303,6 +314,13 @@ class Observer:
             return
         with closing(connect(self.path)) as c,c:
             rows=c.execute("select id,muted from contact_states where account_key=? and device_id=? and trim(contact)=?",(account,device,prev)).fetchall()
+            if not rows and valid(prev) and c.execute(
+                "select 1 from inbox_items where device_id=? and account_key=? and trim(contact)=? and kind in ('text','note','image')",(device,account,prev)).fetchone():
+                if not c.execute("select 1 from devices where id=? and account_key=?",(device,account)).fetchone():return
+                c.execute("""insert or ignore into contact_states(device_id,account_key,contact,stage,city,store_id,mode,sent_notes,closed_for_manual,
+                    busy_reply_count,followup_sent_count,declined,last_error,updated_at,created_at,muted)
+                    values(?,?,?,'greeting','','','未知','[]',0,0,0,0,'',current_timestamp,current_timestamp,0)""",(device,account,prev))
+                rows=c.execute("select id,muted from contact_states where account_key=? and device_id=? and trim(contact)=?",(account,device,prev)).fetchall()
             if len(rows)!=1 or rows[0]['muted']:return
             if not c.execute("select 1 from devices where id=? and account_key=?",(device,account)).fetchone():return
             ident=rows[0]['id']
@@ -352,7 +370,13 @@ class Observer:
             c.execute('begin immediate')
             dev,acc,aid=w['device'],w['account'],w['assignment']
             if not c.execute("select 1 from commands where id=? and status='w30_hold'",(w['id'],)).fetchone():return
-            if not (valid(name) and (w['name']=='新的朋友' or w['name']==name)
+            if c.execute("""select 1 from inbox_items i join w30_events w on w.assignment=?
+                where i.account_key=w.account and i.device_id=w.device and trim(i.contact)=w.name
+                and i.id>w.inbox_id and i.kind in ('text','image','note') and i.status not in ('echo','skipped')""",(aid,)).fetchone():
+                c.execute("update commands set status='cancelled',detail='已收到来信，不再开场' where id=?",(w['id'],))
+                self.stop(c,w,'对方已有新来信')
+                return
+            if not (valid(name) and w['name']==name
                 and c.execute("select 1 from w30_live where id=? and account_key=?",(dev,acc)).fetchone()
                 and c.execute("select 1 from assignments where id=? and status='running'",(aid,)).fetchone()
                 and not muted(c,acc,name)

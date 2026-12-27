@@ -43,9 +43,8 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                 "accept_friend" -> acceptFriend(command)
                 "join_group_card" -> joinGroupCard(command)
                 "scroll_home_top" -> {
-                    openHome()
-                    scrollHomeListToTop()
-                    "微信会话列表已回到顶部"
+                    selectChats(openHome())
+                    "微信会话列表已回到顶部 W35"
                 }
                 "quick_prepare" -> {
                     val page = root() ?: error("请打开微信聊天并点一下输入框")
@@ -75,7 +74,51 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         }
     }
 
+    private fun exactRow(page: Node, name: String, prior: String? = null): Node? {
+        val area = bounds(page)
+        val list = nodes(page).firstOrNull {
+            val type = it.className?.toString().orEmpty()
+            it.isVisibleToUser && bounds(it).height() > area.height()/2 &&
+                (type.endsWith("ListView") || type.endsWith("RecyclerView"))
+        } ?: return null
+        val candidates = (0 until list.childCount).mapNotNull { list.getChild(it) }.filter { row ->
+            row.isVisibleToUser && nodes(row).any {
+                it.isVisibleToUser && !it.isEditable && cleanLabel(it.text) == name
+            }
+        }
+        val row = candidates.singleOrNull() ?: return null
+        val fields = nodes(row).filter { it.isVisibleToUser }.toList()
+        check(fields.none {
+            val key = cleanLabel(it.contentDescription) + it.viewIdResourceName.orEmpty().lowercase()
+            listOf("勿扰", "静音", "屏蔽", "黑名单", "mute", "silent").any { s -> key.contains(s) }
+        }) { "会话静默，未打开" }
+        if (prior != null) {
+            check(prior.isNotBlank() && fields.any { cleanLabel(it.text) == prior } && fields.none {
+                bounds(it).centerX() < area.left + area.width()/4 &&
+                    (cleanLabel(it.text).matches(Regex("[0-9]+[+]?")) || cleanLabel(it.contentDescription).contains("未读"))
+            }) { "未确认上一条回复，或已有新消息" }
+        }
+        return fields.singleOrNull { cleanLabel(it.text) == name }
+    }
+
     private fun openInbox(command: Command): String {
+        if (command.eventId.startsWith("w35-follow:")) {
+            val name = cleanLabel(command.contact)
+            val prior = cleanLabel(command.text)
+            check(name.isNotBlank() && prior.isNotBlank())
+            selectChats(openHome())
+            val row = root()?.let { exactRow(it, name, prior) } ?: error("未定位唯一会话，取消跟进")
+            check(tapControl(row))
+            await("会话或上轮回复未核对，取消跟进") {
+                root()?.takeIf { page ->
+                    inChat(page, name, false) && composer(page)?.let(::draft)?.isEmpty() == true &&
+                        nodes(page).any { it.isVisibleToUser && cleanLabel(it.text) == prior &&
+                            bounds(it).centerX() > bounds(page).centerX() }
+                }
+            }
+            remember(command, name)
+            return "已核对私信会话"
+        }
         val notice = service.notices.find(command.eventId) ?: error("来信通知已过期，请人工查看")
         check(notice.kind in setOf("text", "image", "note") && notice.contact == command.contact) { "来信与通知不匹配" }
         val needTextCheck = notice.kind == "text"
@@ -112,21 +155,9 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                     SystemClock.sleep(300)
                 }
                 val wantContact = cleanLabel(notice.contact)
-                val strippedContact = wantContact.replace(Regex("\\[[^\\]]{1,6}\\]"), "").trim()
-                val chatRow = await("微信首页未找到会话 ${notice.contact}") {
+                val chatRow = await("微信首页未找到唯一的同名会话") {
                     val page = root() ?: return@await null
-                    val area = bounds(page)
-                    val candidates = nodes(page).filter {
-                        it.isVisibleToUser && !it.isEditable &&
-                            bounds(it).centerY() in (area.top + area.height() / 10)..(area.bottom * 7 / 8)
-                    }.toList()
-                    candidates.firstOrNull { cleanLabel(it.text) == wantContact }
-                        ?: if (strippedContact.length >= 2) {
-                            candidates.filter {
-                                val t = cleanLabel(it.text).replace(Regex("\\[[^\\]]{1,6}\\]"), "").trim()
-                                t == strippedContact || (t.endsWith(strippedContact) && t.length <= strippedContact.length + 4)
-                            }.singleOrNull()
-                        } else null
+                    exactRow(page, wantContact)
                 }
                 check(tapControl(chatRow)) { "无法打开微信会话 ${notice.contact}" }
                 SystemClock.sleep(300)
@@ -141,19 +172,10 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                 if (Regex("[（(]\\d+[）)]$").containsMatchIn(titleNow)) {
                     return@await "skip_group"
                 }
-                // Once verified inside the exact target 1-on-1 chat (non-group), accept after ~1.8s even if the
-                // incoming bubble was a friend-request greeting, rapid burst, or truncated preview.
-                if (openTicks >= 6 && inChat(cur, notice.contact, false)) {
-                    return@await "ok"
-                }
             }
             openTicks++
             if (openTicks == 8 && homeTab(cur, "微信") != null) {
-                val area = bounds(cur)
-                nodes(cur).firstOrNull {
-                    it.isVisibleToUser && !it.isEditable && cleanLabel(it.text) == cleanLabel(notice.contact) &&
-                        bounds(it).centerY() in (area.top + area.height() / 10)..(area.bottom * 7 / 8)
-                }?.let { tapControl(it) }
+                exactRow(cur, cleanLabel(notice.contact))?.let { tapControl(it) }
             }
             null
         }
@@ -262,7 +284,8 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                     val inAnyChat = hasGroupTitle || has(chat, "聊天信息", "聊天详情", "更多聊天信息", "更多信息")
                     if (!inAnyChat) return@await null
                     if (composer(chat) != null) {
-                        val actualName = cleanLabel(rawTitle.replace(groupSuffix, "")).ifBlank { name }
+                        val actualName = cleanLabel(rawTitle.replace(groupSuffix, ""))
+                        check(actualName.isNotBlank() && actualName == cleanLabel(name)) { "群名不符或被截断，停止本机群发" }
                         return@await "ok:$actualName"
                     }
                     if (isAnyUnsendableGroupChat(chat)) return@await "skip"
@@ -405,12 +428,16 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         }
         SystemClock.sleep(350)
         val freshPage = root() ?: page
-        val button = nodes(freshPage).filter { it.isVisibleToUser && labelMatches(it, "接受", "通过验证", "查看") }
-            .sortedWith(compareBy<Node> { labelMatches(it, "查看") }.thenBy { bounds(it).top }).firstOrNull()
-            ?: run {
-                returnToHome()
-                return "no_friend"
-            }
+        val requested = cleanLabel(command.contact)
+        check(requested.isNotBlank() && requested != "新的朋友") { "缺少申请人身份" }
+        val candidates = nodes(freshPage).filter { it.isVisibleToUser && labelMatches(it, "接受", "通过验证", "查看") }
+            .toList()
+        if (candidates.isEmpty()) {
+            returnToHome()
+            return "no_friend"
+        }
+        val button = candidates.filter { cleanLabel(friendName(it)) == requested }.singleOrNull()
+            ?: error("申请人不符或不唯一，未点击")
         val fromDetails = labelMatches(button, "查看")
         val name = friendName(button) ?: error("无法核对新朋友昵称")
         check(pressControl(button)) { "无法打开好友验证" }
@@ -480,7 +507,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             return "no_more_cards"
         }
         val (cardSig, cardNode) = picked
-        android.util.Log.i("HidJoin", "contact=$contact tapping invite card sig=${cardSig.take(60)}")
+        android.util.Log.i("HidJoin", "invite card verified")
 
         // Step 3: Tap card & wait for WeChat WebView invite page to load
         check(tapControl(cardNode)) {
@@ -1117,16 +1144,39 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         return "已从微信收藏发送笔记"
     }
 
+    private fun selectChats(home: Node) {
+        val tab = homeTab(home, "微信") ?: error("缺少微信会话入口")
+        check(pressControl(tab)) { "未能选中微信会话列表" }
+        SystemClock.sleep(350)
+        scrollHomeListToTop()
+        await("未核实微信会话列表，暂停本机任务") {
+            val page = root() ?: return@await null
+            val wx = homeTab(page, "微信") ?: return@await null
+            val area = bounds(page)
+            val title = nodes(page).any {
+                it.isVisibleToUser && bounds(it).centerY() < area.top + area.height() / 7 &&
+                    cleanLabel(it.text).matches(Regex("微信([（(][0-9]+[+]?[）)])?"))
+            }
+            page.takeIf {
+                (wx.isSelected || title) && homeTab(page, "通讯录") != null &&
+                listOf("通讯录", "发现", "我").none { name -> homeTab(page, name)?.isSelected == true } &&
+                nodes(page).any { node ->
+                    val type = node.className?.toString().orEmpty()
+                    node.isVisibleToUser && bounds(node).height() > area.height()/2 &&
+                        (type.endsWith("ListView") || type.endsWith("RecyclerView"))
+                }
+            }
+        }
+    }
+
     private fun returnToHome() {
         workflow = -1L
         lastWorkflowEndAt = SystemClock.elapsedRealtime()
         repeat(6) {
-            val page = root() ?: return
+            val page = root() ?: error("未识别微信页面，无法恢复首页")
             val wxTab = homeTab(page, "微信")
             if (wxTab != null && homeTab(page, "通讯录") != null) {
-                pressControl(wxTab)
-                SystemClock.sleep(250)
-                scrollHomeListToTop()
+                selectChats(page)
                 lastWorkflowEndAt = SystemClock.elapsedRealtime()
                 return
             }
@@ -1143,6 +1193,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             SystemClock.sleep(500)
         }
         lastWorkflowEndAt = SystemClock.elapsedRealtime()
+        error("未确认微信会话列表")
     }
 
     /** Scroll WeChat Home chat list cleanly back to top without pulling down Mini Programs. */
@@ -1219,7 +1270,8 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             val t = cleanLabel(n.text)
             n.isVisibleToUser && !n.isEditable && badgeRegex.matches(t) &&
                 b.centerY() >= area.top + area.height() * 3 / 4 &&
-                b.centerX() in (cBox.left - area.width() / 10)..(cBox.right + area.width() / 10)
+                b.centerY() in cBox.top..cBox.bottom &&
+                b.centerX() in cBox.centerX()..(cBox.centerX() + area.width() / 10)
         }?.let { cleanLabel(it.text) }
         if (friendBadgeText != null) {
             if (!activeFriendBadge) {
@@ -1303,7 +1355,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             currentUnreads.add(rowKey)
             if (rowKey !in activeHomeUnreads) {
                 val kind = classifyVisibleBody(preview)
-                android.util.Log.i("HidScan", "home unread contact=$contact badge=$badgeText time=$timeText kind=$kind preview=$preview")
+                android.util.Log.i("HidScan", "unread_item_detected")
                 service.notices.addVisible(contact, preview, kind, "$badgeText|$timeText")
             }
             }
@@ -1363,15 +1415,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         val page = root() ?: return "当前前台:$pkg"
         val area = bounds(page)
         val all = nodes(page).take(600).toList()
-        fun label(n: Node) = listOf(n.text, n.contentDescription).mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty)?.take(10) }
-        val bottomNodes = all.filter { it.isVisibleToUser && bounds(it).centerY() >= area.top + area.height() * 3 / 4 }
-        val bottom = bottomNodes.flatMap(::label).distinct().take(8)
-        val ids = bottomNodes.mapNotNull { it.viewIdResourceName?.substringAfter(":id/") }.distinct().take(6)
-        val any = all.filter { it.isVisibleToUser }.flatMap(::label).distinct().take(8)
-        val windows = runCatching { service.windows.size }.getOrDefault(-1)
-        return "前台:$pkg 窗口${area.width()}x${area.height()} 元素${all.size} 窗口数$windows 底部:" +
-            bottom.joinToString("|").ifEmpty { "读不到文字" } + " 底部id:" + ids.joinToString("|") +
-            " 全屏:" + any.joinToString("|")
+        return "前台:$pkg 窗口${area.width()}x${area.height()} 元素${all.size}"
     }
 
     private fun openHome(): Node {
@@ -1471,7 +1515,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         val groupSuffix = Regex("[（(]\\d+[）)]$")
         if (group) {
             if (title == null) {
-                return has(page, "聊天信息", "聊天详情", "更多聊天信息", "更多信息")
+                return (directoryWorkflow < 0 || workflow != directoryWorkflow) && has(page, "聊天信息", "聊天详情", "更多聊天信息", "更多信息")
             }
             val actual = cleanLabel(title.replace(groupSuffix, ""))
             val matches = actual == want ||
@@ -1479,7 +1523,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                 (actual.endsWith("…") && want.startsWith(actual.removeSuffix("…"))) ||
                 (want.endsWith("...") && actual.startsWith(want.removeSuffix("..."))) ||
                 (want.endsWith("…") && actual.startsWith(want.removeSuffix("…")))
-            return matches || (workflow == directoryWorkflow && has(page, "聊天信息", "聊天详情", "更多聊天信息", "更多信息"))
+            return if (directoryWorkflow >= 0 && workflow == directoryWorkflow) actual == want else matches
         }
         if (title == null && allowHiddenTitle) {
             // After sending multiple tall Favorite note cards on WeChat 8.0.70, incoming avatars may scroll off-screen.

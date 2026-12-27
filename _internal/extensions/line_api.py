@@ -784,6 +784,13 @@ def desk():
         for item in tasks:
             if item.pop('f29',False):
                 dispatched=dispatch.status(item['id'])
+                if dispatched and not dispatched.get('active') and dispatched.get('mode')=='private' and (dispatched.get('attempted') or dispatched.get('proof')):
+                    from line_bridge import reconcile,receipts
+                    full=read(c,item['id'])
+                    try:
+                        dispatched=reconcile(full,dispatched,receipts(full))
+                    except (KeyError,TypeError,sqlite3.Error,OSError,ValueError):
+                        dispatched=dict(dispatched,phase='stopped',proof=None,attempted=True,error='凭证不可读')
                 item['status']=dispatch.display(dispatched) or item['status']
         wb=b.meta(c,'wb',{})
         devs=[];gate={'active_platform':'paused','strict_mutex':True}
@@ -820,7 +827,9 @@ def detail(key:str):
         if t.get('package'):
             from line_bridge import receipts
             t['receipts']=receipts(t)
-        if t.get('request29'):t['dispatch29']=dispatch.status(key)
+        if t.get('request29'):
+            from line_bridge import reconcile
+            t['dispatch29']=reconcile(t,dispatch.status(key),t.get('receipts',[]))
         return t
 @router.get('/inspect-device/{key}')
 def inspect_device(key:str):
