@@ -490,15 +490,16 @@ function inspect28(id){
      bottom+=btn('继续本稿私密发布','retry29','accent')
    }
  }else if(i===10){
-   stageState=r?.supplement?'补核验通过':r?'已有执行记录':'未收到平台回执';
-   info=row('输入',body.title)+row('交接编号',t.package?.id||'未交接')+row('本机结果',t.auto_receipt?'已验收，仅本机':'无本机回执')+row('平台结果',r?receiptLabel(r):'尚无本稿真机回执')+(r?.supplement?'':row('最近说明',history||'本稿没有实际提交记录'))+row('回执编号',r?.supplement?.verification_id||r?.verification_id);
+   const confirmed35=flowView.progress===100&&Number.isInteger(r?.supplement?.verification_id||r?.verification_id);
+   stageState=confirmed35?(r?.supplement?'私密发布已补核验':'私密发布已核验'):t.dispatch29?.error?'未核实，禁止重发':r?'已有执行记录，未核实':'未收到平台回执';
+   info=row('输入',body.title)+row('交接编号',t.package?.id||'未交接')+row('本机结果',t.auto_receipt?'已验收，仅本机':'无本机回执')+row('平台结果',confirmed35?stageState:t.dispatch29?.error||r?.note||'尚无已核实的私密发布回执')+(r?.supplement?'':row('最近说明',history||'本稿没有实际提交记录'))+row('回执编号',confirmed35?(r?.supplement?.verification_id||r?.verification_id):'—');
    const proofId=r?.supplement?.verification_id||r?.verification_id;
    if(Number.isInteger(proofId)&&flowView.progress===100){
      const href=new URL('/api/admin/u2/verify/'+proofId+'/proof',base).href;
      extra='<a class="proof28" target="_blank" rel="noopener" href="'+href+'"><img src="'+href+'" style="max-height:320px;width:auto" alt="本稿私密作品核验凭证"></a>'
    }
    if(t.dispatch29)info+=row('执行编号',t.dispatch29.run)+row('设备恢复',t.dispatch29.cleanup||'尚未结束');
-   if(t.receipts?.length>1)extra+='<details><summary>本稿其他回执</summary>'+t.receipts.slice(1).map(v=>note((v.run_at||'')+'　'+receiptLabel(v))).join('')+'</details>';
+   if(t.receipts?.length>1)extra+='<details><summary>本稿其他回执</summary>'+t.receipts.filter(v=>v.run_id!==r?.run_id).map(v=>note((v.run_at||'')+'　'+receiptLabel(v))).join('')+'</details>';
    bottom=btn('刷新本稿','receipt')+btn('真机回执','qa27')+btn('全部发布记录','records')
    if(t.dispatch29?.attempted&&!t.dispatch29.active&&!t.dispatch29.proof&&r?.state==='unknown'&&!r?.supplement)bottom+=btn('仅回读本稿，禁止重发','recheck29','accent')
  }

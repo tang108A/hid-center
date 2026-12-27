@@ -68,8 +68,8 @@ class WorkerService : Service() {
         return runCatching {
             val info = packageManager.getPackageInfo(packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-            (info.versionName ?: "1.6.7") to code
-        }.getOrDefault("1.6.7" to 43)
+            (info.versionName ?: "1.6.8") to code
+        }.getOrDefault("1.6.8" to 44)
     }
 
     private fun recordCommandOutcome(prefs: Prefs, ok: Boolean, detail: String) {
