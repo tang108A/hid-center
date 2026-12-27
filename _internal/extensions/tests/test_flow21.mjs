@@ -9,7 +9,12 @@ const auto=(status,extra={})=>({platform:'dy',board:'BGO',state:'机器质检中
 test('idle and completed views use real 01-10 node states',()=>{
  const empty=core.view(null);assert.equal(empty.states[0],'ready');assert.equal(empty.states.slice(1).every(x=>x==='idle'),true);
  const done=core.view(auto('completed',{step:10,phase:'completed',progress:100}));
- assert.equal(done.states.every(x=>x==='done'),true);assert.equal(done.progress,100);assert.equal(done.active,false);
+ assert.equal(done.states.slice(0,8).every(x=>x==='done'),true);assert.equal(done.progress,80);
+ assert.equal(done.states[9],'idle');
+ for(const state of ['prepared','unknown','submitted','simulated','failed'])assert.ok(core.view({...auto('completed'),receipts:[{mode:'live',state}]}).progress<100);
+ assert.equal(core.view({...auto('completed'),receipts:[{mode:'dry_run',state:'verified'}]}).progress,80);
+ assert.equal(core.view({...auto('completed'),receipts:[{mode:'live',state:'verified'}]}).progress,100);
+ assert.equal(core.view({...auto('completed'),result_error:'missing'}).progress,70);assert.equal(done.active,false);
 });
 
 test('running and route branches reflect the selected isolated route',()=>{

@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>F27 单机验收</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0c1624;color:#e1ecff;font:15px/1.6 "Microsoft YaHei UI",sans-serif}main{max-width:1100px;margin:auto;display:grid;gap:22px;grid-template-columns:clamp(230px,39vh,440px) 1fr;padding:16px}aside{display:grid;place-content:center;min-height:520px;background:#040914;border-radius:17px}img{max-width:100%;max-height:93vh;user-select:none;cursor:crosshair}h1{font-size:21px;margin:0}p{margin:6px 0}small{color:#93a8c2}button,input{border:1px solid #385170;color:white;background:#1a3048;border-radius:7px;padding:8px 11px;margin:4px 3px 3px 0;font:inherit;font-size:14px}button{cursor:pointer}button:hover{background:#325988}button:disabled{opacity:.45}.prime{background:#166b97}.stop{background:#923c36}div{padding:7px 0;border-top:1px solid #203752}#message{background:#12263d;color:#ffdb90;padding:9px 13px;white-space:pre-wrap;max-height:130px;overflow:auto;border-radius:8px}#status{color:#6de7bf}input{width:180px}#post{border:1px solid #ca9240;padding:8px}#s{font-size:12px;color:#95a9c0}</style>
+<main><aside><img id="phone" draggable="false" alt="手机 1 · 尚未连接"></aside><section>
+<h1>内容工厂　/　F27 单机验收</h1><p id="status">正在查询 1 号机</p>
+<p id="results"></p><button id="readback" data-c="readback" hidden>仅回读小红书私密详情</button><p id="message">仅限本机测试，未发布。进入时接管 1 号机并切换平台，闲置 5 分钟退出接管。</p>
+<div><button class="prime" data-c="start" data-p="douyin">接管并打开抖音</button><button class="prime" data-c="start" data-p="xhs">接管并打开小红书</button><button data-c="end" class="stop">结束并恢复</button><button data-c="restore">恢复原微信闸</button></div>
+<div><b id="card">指定验收稿</b><p id="desc"></p><input id="author" placeholder="本人主页显示名" autocomplete="off"><button data-c="check">核对本人主页</button><button data-c="prepare" class="prime">自动准备到提交前</button></div>
+<div><small>必要时在左侧实时画面手动操作。红色发布区受保护。</small><br><button data-c="home">进入本人主页</button><button data-c="probe">重开应用</button><button data-c="scan">识别画面</button><button data-c="back">返回</button><button data-c="reuse">复用相册</button><button data-c="upload">仅推素材</button><button data-c="tag">添加标记</button></div>
+<div><button data-c="plus">主页创作入口</button><button data-c="album">打开相册</button><button data-c="select">核对并选首项</button><button data-c="next">下一步</button><button data-c="complete">继续编辑至提交前</button></div><div><button data-c="private">仅自己可见</button><button data-c="title">粘贴标题</button><button data-c="body">粘贴正文</button><button data-c="both">合并粘贴</button><button data-c="verify" class="prime">核验发布页</button></div>
+<div id="post" hidden><b>提交后将实际发布一条私密作品</b><br>输入“确认仅自己可见发布”并再次核对作者。<br><input id="ack" placeholder="确认语" autocomplete="off"><button class="stop" data-c="submit">提交这一条私密作品</button></div>
+<div><button data-c="recheck">复核当前标记</button><button data-c="hold">挂起编辑</button><button data-c="rejoin">恢复现场</button></div><p id="s"></p></section></main>
+<script>
+const $=id=>document.getElementById(id),phone=$('phone'),url=location.protocol+'//'+location.hostname+':8788/factory-v6/line/qa27';
+let live='',busy=false,loading=false,last=0;
+async function request(cmd='',values={}){
+ if(busy)return;busy=true;
+ if(cmd)$('message').textContent='正在执行，请稍候…';
+ for(const b of document.querySelectorAll('button'))b.disabled=true;
+ try{
+ const res=await fetch(url,{credentials:'include',cache:'no-store',...(cmd?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,platform:live,author:$('author').value.trim(),...values})}:{})});
+ const data=await res.json();if(!res.ok)throw Error(data.detail||'请登录中控');
+ const z=data.device;live=data.platform;
+ const records=data.results||{};
+ $('results').textContent=Object.entries(records).map(([p,r])=>(p==='douyin'?'抖音':'小红书')+' · '+(r.state==='verified'?'私密已核验':r.check==='verified'&&r.actual==='private'?'私密已补核验 #'+r.rid+'（原回执待核对）':r.state==='unknown'?'待核对，禁止重发':r.state)).join('　');
+ $('readback').hidden=!!live||records.xhs?.state!=='unknown'||records.xhs?.check==='verified';
+ for(const b of document.querySelectorAll('button'))b.dataset.lock=(data.reading||data.run||b.dataset.p&&records[b.dataset.p])?'1':'';
+ if(!live&&Object.keys(records).length){$('message').textContent='已登记的稿件禁止重发，可查看核验结果。';$('desc').textContent='';$('card').textContent='指定验收稿'}
+ $('status').textContent='1 号机 '+(z.phone?'在线':'离线')+'　板子 '+(z.board?'在线':'离线')+'　'+(live||'未接管')+'　'+z.platform+' / '+z.ops+'　'+(live?data.remaining+' 秒':'');
+ if(cmd||data.note)$('message').textContent=data.note||'已结束';
+ if(live){const f=data.files[live];$('card').textContent=f.title;$('desc').textContent=f.body+'　'+f.tags.join(' / ');if(!$('author').value&&data.author)$('author').value=data.author}
+ else{phone.removeAttribute('src');$('author').value='';$('ack').value=''}
+ $('post').hidden=!data.ready||!!data.run;
+ $('s').textContent=data.run?'等待结果　'+data.run:'抖音为自制有声短片，小红书为授权照片。身高和兴趣仅为本次私密测试样例。';
+ }catch(e){$('message').textContent=e.message}
+ finally{busy=false;for(const b of document.querySelectorAll('button'))b.disabled=!!b.dataset.lock}
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>request(b.dataset.c,b.dataset.p?{platform:b.dataset.p}:b.dataset.c==='submit'?{ack:$('ack').value}:{});
+phone.onclick=e=>{if(!live||busy||Date.now()-last>4000)return;let r=phone.getBoundingClientRect();request('tap',{x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})};
+setInterval(async()=>{if(!live||loading)return;loading=true;try{let r=await fetch('/api/admin/devices/1/live?t='+Date.now(),{cache:'no-store'});if(!r.ok||!r.headers.get('content-type')?.includes('image'))return;let old=phone.src;phone.src=URL.createObjectURL(await r.blob());if(old.startsWith('blob:'))URL.revokeObjectURL(old);last=Date.now()}finally{loading=false}},850);
+setInterval(()=>{if(live&&!busy)request()},8000);request();
+</script></html>

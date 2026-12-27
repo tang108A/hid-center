@@ -479,6 +479,37 @@
     "</tr></thead><tbody>" + rows.map((r) => "<tr>" + r.map((v) => "<td>" + v + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>" : '<div class="wxa-empty">' + empty + "</div>";
   const btn = (attrs, text, second) => '<button type="button" class="btn small' + (second ? " secondary" : "") + '" ' + attrs + ">" + text + "</button>";
 
+  // W32: notification receipt, friend acceptance and conversation are different results.
+  function friendRows32(d) {
+    const events = new Map();
+    const jobs = new Map((d.friends || []).map(f => [f.assignment,f]));
+    const seen = new Set();
+    const states = {expired:"已过期，未执行",inactive:"未启用",new:"等待处理",armed:"待分派",muted:"已静默",checking:"核验中",ready:"等待发送",stopped:"已停止"};
+    const out=[];
+    for (const item of (d.log || [])) {
+      if(item.event !== "friend32") continue;
+      const [key,state] = String(item.detail).split(":");
+      if(!/^\d+$/.test(key) || events.has(key)) continue;
+      const f = jobs.get(item.assignment);
+      const row = {inbox:Number(key),device:item.device, at:item.at, assignment:item.assignment, accepted:"未确认",
+        greeting:"未发送", home:"—", last_error:states[state] || state, ...f};
+      if(f && f.greeting==="已送达") row.greeting="手机已执行发送";
+      if(f && f.greeting==="未发送" && !f.last_error && ["ready","checking"].includes(state)) row.greeting=states[state];
+      if(!f && item.assignment) {row.greeting="待查回执";row.last_error="请查历史任务";}
+      if(!f && !item.assignment && ["expired","inactive","muted"].includes(state))row.accepted="未执行";
+      events.set(key,row); out.push(row);
+      if(item.assignment)seen.add(item.assignment);
+    }
+    for(const f of jobs.values()) if(!seen.has(f.assignment))
+      out.push({...f,at:f.created_at,greeting:f.greeting==="已送达"?"手机已执行发送":f.greeting});
+    return out.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  }
+  let recent32=null;
+  window.hidFriendState32=async ()=>{
+    if(!recent32 || Date.now()-recent32.time>3000)
+      recent32={time:Date.now(),data:extApi("/api/admin/w31/status").then(friendRows32)};
+    return recent32.data;
+  };
   function statusHtml(d) {
     const name = (id) => esc((d.devices.find((x) => Number(x.id) === Number(id)) || {}).name || "设备 " + id);
     return '<div class="panel wxa-panel"><h2>手机</h2>' + table(["手机", "心跳", "领任务", "页面", "提醒"], d.devices.map((x) => [
@@ -494,7 +525,8 @@
     '<div class="panel wxa-panel"><h2>最近群发，按手机看</h2><p class="muted">一台失败不代表整批失败。已成功的手机不用重发。</p>' +
       table(["批次", "手机", "已发", "结果", "卡在哪"], d.batches.flatMap((b) => b.devices.map((x) => ["#" + b.id + " " + esc(b.title) + '<div class="muted">' + utc(b.created_at) + "</div>", name(x.device), x.sent + " 个群", esc(batchNames[x.status] || x.status),
         esc(x.why || "") + '<div class="muted">' + esc([x.step, x.error].filter(Boolean).join(" · ")) + "</div>"])), "还没有群发记录") + "</div>" +
-    '<div class="panel wxa-panel"><h2>新好友，三步分开看</h2>' + table(["手机", "通过好友", "开场白", "回到首页", "原因"], d.friends.map((x) => [name(x.device), esc(x.accepted), esc(x.greeting), esc(x.home), esc(x.last_error || "")]), "还没有记录") + "</div>";
+    '<div class="panel wxa-panel"><h2>好友接待明细 · W32</h2><p class="muted">收到好友通知只表示入库。发送以手机操作回执为准，未确认对方已读。</p>' +
+    table(["手机 / 时间","来信 / 任务","通过好友","开场白","回到首页","原因"],friendRows32(d).map(x=>[name(x.device)+'<div class="muted">'+utc(x.at)+'</div>', (x.inbox?"#"+x.inbox:"—")+" / "+(x.assignment?"#"+Number(x.assignment):"—"),esc(x.accepted),esc(x.greeting),esc(x.home),esc(x.last_error || "")]),"还没有记录") + "</div>";
   }
 
   async function renderStatus() {

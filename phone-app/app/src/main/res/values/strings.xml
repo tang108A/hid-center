@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HID 手机端</string>
+    <string name="acc_desc">领取中控下发的文案、截图和无障碍补点。不读取与任务无关的通知。</string>
+    <string name="channel_name">手机端运行</string>
+    <string name="notice">正在领取文案和截图</string>
+</resources>

@@ -839,21 +839,19 @@ async function renderTasks() {
     </div>
     <div class="layout">
       <form id="taskForm" class="panel">
-        <h2>下发一条任务</h2>
+        <h2>下发一条任务</h2><p class="muted">微信模式下，自动设备收到新好友申请后核实会话并首次沟通，无需单独派发。手机免打扰或屏蔽请在联系人表核对。</p>
         <div class="field"><label>标题</label><input name="title" required placeholder="例如 12-14 晚场通知" /></div>
         <div class="field"><label>类型</label>
           <select name="type">
             <option value="text">发一段固定的话</option>
             <option value="vision">让 AI 看着屏幕操作（联调）</option>
-            <option value="friends">通过新加的好友，再发一句开场白</option>
           </select>
           <small class="muted" id="taskTypeHint"></small>
         </div>
         <h3 class="fsec">1 · 发什么</h3>
-        <div class="field" data-for="text,vision,friends"><label>文案库（可多选，一条算一条）</label><select name="copy_ids" multiple size="3" id="taskCopyIds"></select></div>
-        <div class="field" data-for="text,vision,friends"><label>或直接写文案，一行一条</label><textarea name="content" placeholder="支持长文本和换行；选了文案库时以文案库为准"></textarea></div>
+        <div class="field" data-for="text,vision"><label>文案库（可多选，一条算一条）</label><select name="copy_ids" multiple size="3" id="taskCopyIds"></select></div>
+        <div class="field" data-for="text,vision"><label>或直接写文案，一行一条</label><textarea name="content" placeholder="支持长文本和换行；选了文案库时以文案库为准"></textarea></div>
         <div class="field" data-for="vision"><label>视觉提示词</label><input name="prompt" placeholder="告诉 AI 看什么、怎么算完成" /></div>
-        <div class="field" data-for="friends"><label>好友通过后发送的收藏笔记标题（可空）</label><input name="note_title" maxlength="120" /><small>开场白用上面的文案；这里只填收藏中真实存在的标题。</small></div>
         <div class="row" data-for="text,vision">
           <div class="field"><label>发出去的方式</label><select name="send_mode"><option value="enter">粘上再按回车</option><option value="paste_only">只粘上，不发送</option><option value="click_send">点发送按钮</option></select></div>
           <input type="hidden" name="verify_mode" value="none" />
@@ -901,7 +899,8 @@ async function refreshTaskList() {
 
 function paintTaskList(host, tasks) {
   if (!host) return;
-  lastTasks = tasks || [];
+  lastTasks = (tasks || []).filter(t => t.type !== "friends");
+  tasks = lastTasks;
   const statusOptions = [["all", "全部状态"], ["active", "运行中"], ["paused", "已暂停"], ["ended", "已结束"]]
     .map((pair) => `<option value="${pair[0]}"${taskFilterStatus === pair[0] ? " selected" : ""}>${pair[1]}</option>`).join("");
   const deviceSelect = devices.map((device) => `<option value="${device.id}"${Number(device.id) === Number(taskFilterDevice) ? " selected" : ""}>${esc(device.name)}</option>`).join("");
@@ -1021,7 +1020,7 @@ async function onTaskSubmit(event) {
         type: form.type.value,
         content: form.content.value,
         prompt: form.prompt.value,
-        note_title: form.note_title.value.trim(),
+        note_title: "",
         device_ids: selected,
         group_id: form.group_id.value ? Number(form.group_id.value) : null,
         interval_sec: Number(form.interval_sec.value),
@@ -1251,26 +1250,30 @@ async function renderRecruiting() {
     <div class="secnav">
       <span class="muted" style="font-size:12px;margin-right:2px">跳到</span>
       <a href="#rec-sec0">零 · 人设与跟进</a>
-      <a href="#rec-sec1">一 · 固定话术</a>
-      <a href="#rec-sec2">二 · 关键词</a>
+      <a href="#rec-sec1">一 · 开场与存档</a>
+      <a href="#rec-sec2">二 · 关键词存档</a>
       <a href="#rec-sec3">三 · 城市笔记</a>
       <a href="#rec-sec4">四 · 门店薪资库</a>
       <a href="#rec-sec5">五 · 接待状态</a>
     </div>
     <form id="recFormV2" class="panel" style="margin-bottom:16px">
-      <h2>微信招聘自动接待方案（全部可在后台直接修改）</h2>
-      <p class="muted">关键节点（开场白、发笔记、收到照片闭环、闭环在忙）走固定话术；开启「模式B」后，中间阶段聊天/答疑由扣子 AI 按下方人设自然生成回复。<b>2026-12-09 起：AI 没话说就一句不发、静默等人工，不再用关键词或兜底话术替 AI 说话。</b></p>
+      <h2>微信自动接待 · 霖哥 <small class="muted">12 月 9 日版 · W33</small></h2>
+      <div style="border-left:3px solid #15967d;padding:6px 14px;margin:10px 0 16px">
+        <b>开场一次 → 确认城市与门店 → 解答待遇 → 接收资料 → 确认到店时间 → 对接</b>
+        <p style="margin:5px 0">先回答当前问题，每轮最多问一件事。客户给出资料就顺着约具体时间，表示再看看就收尾。人设、知识和示范在「AI 接口」维护。</p>
+        <div class="muted">问价格先查门店资料。问地点承接最近城市，收藏笔记收到手机成功回执才计入已发。AI 无话或超时静默，议价、保证、投诉等交人工。</div>
+      </div>
       <div class="row" style="align-items:center;margin-bottom:8px">
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="enabled" style="width:auto" ${cfg.enabled ? "checked" : ""} /> 启用招聘自动接待 6 阶段流程</label>
-        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="ai_natural_chat" style="width:auto" ${cfg.ai_natural_chat !== false ? "checked" : ""} /> 中间沟通放开扣子按人设自然回复（模式B）</label>
-        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="pause_on_ai_error" style="width:auto" ${cfg.pause_on_ai_error ? "checked" : ""} /> AI 超时/非法 JSON 时自动暂停该账号防错发</label>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="ai_natural_chat" style="width:auto" ${cfg.ai_natural_chat !== false ? "checked" : ""} /> 按 AI 接口人设自然回复（模式 B）</label>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="pause_on_ai_error" style="width:auto" ${cfg.pause_on_ai_error ? "checked" : ""} /> AI 输出异常时暂停该账号防错发（超时单独静默）</label>
         <div class="field" style="max-width:140px;margin:0"><label>默认主推城市</label><input name="default_city" value="${esc(cfg.default_city || "东莞")}" placeholder="东莞" /></div>
         <div class="field" style="max-width:170px;margin:0"><label>闭环“在忙”最多回几次</label><input name="busy_max_replies" type="number" min="0" max="10" value="${Number(cfg.busy_max_replies ?? 2)}" /></div>
         <div class="field" style="max-width:170px;margin:0"><label>状态记忆有效期（小时）</label><input name="state_expire_hours" type="number" min="1" max="720" value="${Number(cfg.state_expire_hours ?? 72)}" /></div>
       </div>
 
       <section id="rec-sec0">
-      <h3 style="margin-top:12px">零、AI 人设设定（已停用，空的正常）</h3>
+      <h3 style="margin-top:12px">零、人设与跟进 · 以下旧人设栏停用，请在「AI 接口」维护</h3>
       <div class="field">
         <textarea name="persona" rows="4" placeholder="此栏已停用：真正生效的人设在「AI 接口」栏（霖哥），这里留空即可，不要再填。"></textarea>
       </div>
@@ -1292,7 +1295,8 @@ async function renderRecruiting() {
 
       </section>
       <section id="rec-sec1">
-      <h3 style="margin-top:12px">一、分阶段固定话术池（每行一条，自动随机抽取）</h3>
+      <h3 style="margin-top:12px">一、新好友开场与历史话术</h3>
+      <p class="muted">核对好友身份后开场一次。下方历史阶段话术保留供查看，模式 B 由 AI 按上下文接话。</p>
       <div class="row">
         <div class="field"><label>阶段1：新好友开场白池（G1~G3）</label><textarea name="greetings" rows="4">${esc((cfg.greetings || []).join("\n"))}</textarea></div>
         <div class="field"><label>阶段2：发笔记前过渡语池（N1~N3）</label><textarea name="note_transitions" rows="4">${esc((cfg.note_transitions || []).join("\n"))}</textarea></div>
@@ -1304,30 +1308,30 @@ async function renderRecruiting() {
       </div>
       <div class="row">
         <div class="field"><label>阶段4：信息不全索要资料池（M1~M3）</label><textarea name="material_requests" rows="4">${esc((cfg.material_requests || []).join("\n"))}</textarea></div>
-        <div class="field"><label>阶段5：收到照片/笔记/资料闭环池（R1~R3）</label><textarea name="material_received" rows="4">${esc((cfg.material_received || []).join("\n"))}</textarea></div>
+        <div class="field"><label>原阶段 5 · 收资料话术存档（不自动闭环）</label><textarea name="material_received" rows="4">${esc((cfg.material_received || []).join("\n"))}</textarea></div>
       </div>
       <div class="row">
         <div class="field"><label>阶段6：闭环后追问固定回复</label><input name="busy_reply" value="${esc(cfg.busy_reply || "")}" /></div>
         <div class="field"><label>未识别城市兜底引导（已停用）</label><input name="fallback_city_reply" value="${esc(cfg.fallback_city_reply || "")}" /><small>2026-12-09 起不再发送：AI 没话就直接静默。此栏留着只作存档。</small></div>
-        <div class="field"><label>暂无笔记城市兜底引导</label><input name="no_note_city_reply" value="${esc(cfg.no_note_city_reply || "")}" /></div>
+        <div class="field"><label>旧版无笔记引导（存档）</label><input name="no_note_city_reply" value="${esc(cfg.no_note_city_reply || "")}" /></div>
       </div>
 
       </section>
-      <section id="rec-sec2">
-      <h3 style="margin-top:12px">二、自定义关键词固定回复（每行一条：关键词1/关键词2=固定回复内容）</h3>
-      <p class="muted" style="background:#fff8e1;border-left:3px solid #f5a623;padding:8px 10px"><b>已停用（2026-12-09）：</b>下面的关键词已不再参与回复，AI 没话说时直接静默等人工。规则仍保存在库里，将来要启用只需改一行代码。</p>
+      <section id="rec-sec2"><details><summary>查看历史关键词配置</summary>
+      <h3 style="margin-top:12px">二、历史关键词规则（留档）</h3>
+      <p class="muted">AI 优先。普通关键词不会代替 AI 回复，AI 无话时不发送固定句。转人工规则单独处理。</p>
       <div class="field">
         <textarea name="keyword_replies_text" rows="9" placeholder="包吃/吃饭/管饭=这边不包吃哈，附近吃饭很方便，一顿十几块&#10;收费/收钱/中介费/押金给你们=我们不收任何费用，面试也不收费@人工&#10;地址/位置/在哪=地址笔记里有写，你翻下笔记，找不到我再发定位||地址在笔记里，导航搜店名就行&#10;试岗/试一天/试工=可以先来看看，合适再定">${esc(keywordRepliesText)}</textarea>
-        <small>命中左侧任意关键词就原话秒回，不经 AI、绝不改写。规则从上往下优先，同一条里长关键词优先；<b>回复末尾加 @人工</b> 表示回完这条就把该客户转人工、不再自动接话；多条随机候选用 <b>||</b>。</small>
-        <small>已做保护：全角/大小写/空格自动忽略；「不要收费」「不用交钱」这类否定句不会套用肯定话术，交回 AI；单字关键词（好/行）只在整句就是这个词时才命中。客户已发资料后问门店/待遇，仍优先用薪资库口径，不会被通用话术顶掉。</small>
+
+
       </div>
 
-      </section>
+      </details></section>
       <section id="rec-sec3">
       <h3 style="margin-top:12px">三、城市 → 微信收藏笔记映射（每行一条：关键词1/关键词2=笔记1 + 笔记2）</h3>
       <div class="field">
         <textarea name="city_notes_text" rows="10" placeholder="深圳/宝安=#深圳.宝安区.不抹零门店 + 深圳宝安流塘店">${esc(cityNotesText)}</textarea>
-        <small>同一城市配置多条笔记用 + 分隔，中控会按顺序逐条发送，发完后自动追问有底/无底。</small>
+        <small>同城笔记用 + 分隔，按门店和已发记录选择。标题须能在手机收藏中核对，发送失败不计为已发。</small>
       </div>
 
       </section>
@@ -1470,7 +1474,7 @@ async function renderRecruiting() {
     }
     host.innerHTML = `
       <table>
-        <thead><tr><th>设备/账号</th><th>联系人</th><th>当前阶段</th><th>城市/门店/模式</th><th>已发笔记</th><th>闭环状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>设备/账号</th><th>联系人</th><th>当前阶段</th><th>城市/门店/模式</th><th title="W33 起新增记录以手机执行成功为准，历史记录沿用旧口径">已发笔记 ⓘ</th><th>闭环状态</th><th>操作</th></tr></thead>
         <tbody>
           ${shown.map((c) => `
             <tr>
@@ -1479,7 +1483,7 @@ async function renderRecruiting() {
               <td><span class="chip">${esc(c.stage)}</span></td>
               <td>${esc(c.city || "-")} / ${esc(c.store_id || "-")} / ${esc(c.mode || "未知")}</td>
               <td>${esc((c.sent_notes || []).join(" + ") || "-")}</td>
-              <td>${c.muted ? `<span class="chip bad">免打扰 · 禁止主动回复</span>` : c.closed_for_manual ? `<span class="chip bad">已闭环等待人工（在忙已回 ${c.busy_reply_count} 次）</span>` : `<span class="chip ok">自动接待中</span>`}${c.muted_at ? `<div class="muted">同步于 ${esc(c.muted_at)}</div>` : ""}${c.last_error ? `<div class="muted">${esc(c.last_error)}</div>` : ""}</td>
+              <td>${c.muted ? `<span class="chip bad">静默留存 · 不回复</span>` : c.closed_for_manual ? `<span class="chip bad">已闭环等待人工（在忙已回 ${c.busy_reply_count} 次）</span>` : `<span class="chip ok">自动接待中</span>`}${c.muted_at ? `<div class="muted">同步于 ${esc(c.muted_at)}</div>` : ""}${c.last_error ? `<div class="muted">${esc(c.last_error)}</div>` : ""}</td>
               <td>
                 <button class="btn small ${c.muted ? "" : "secondary"}" data-mute-contact="${c.id}" data-muted="${c.muted ? 1 : 0}" type="button">${c.muted ? "解除免打扰" : "同步为免打扰"}</button>
                 ${c.muted ? "" : c.closed_for_manual
@@ -1499,7 +1503,7 @@ async function renderRecruiting() {
         try {
           const response = await fetch(`${location.protocol}//${location.hostname}:8788/api/admin/contact-mute/${btn.dataset.muteContact}`, {
             method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ muted, source: "中控人工同步", note: "联系人在手机微信的免打扰状态由人工同步" })
+            body: JSON.stringify({ muted, source: "中控人工同步", note: "手机屏蔽或免打扰人工同步" })
           });
           const result = await response.json();
           if (!response.ok) throw Error(result.detail || "免打扰状态保存失败");

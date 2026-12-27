@@ -1,0 +1,110 @@
+/* HID 全局人工总闸与今日运行中心；仅使用 ops- 命名空间。 */
+.ops-global-bar {
+  position: sticky;
+  top: 70px;
+  z-index: 75;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  margin: 10px 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(16px);
+}
+.ops-global-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ops-global-label {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  font-size: 12px;
+}
+.ops-global-main b { flex: 0 0 auto; font-size: 15px; font-weight: 650; }
+.ops-detail { min-width: 0; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-global-meta { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ops-manual-btn {
+  appearance: none;
+  border: 1px solid var(--bad);
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: var(--chip-bad-bg);
+  color: var(--bad);
+  font: 600 13px/1.2 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ops-manual-btn.ops-resume { border-color: var(--ok); background: var(--chip-ok-bg); color: var(--ok); }
+.ops-manual-btn:disabled { opacity: .55; cursor: wait; }
+.ops-global-bar[data-mode="manual"] { border-color: var(--bad); }
+.ops-global-bar[data-mode="manual"] .ops-global-label { background: var(--chip-bad-bg); color: var(--bad); }
+.ops-global-bar[data-mode="unknown"] { border-color: var(--warn, var(--bad)); }
+.ops-is-manual #mutexGateBar { opacity: .55; pointer-events: none; }
+.ops-is-manual #hdResumeAll,
+.ops-is-manual #hdRecTog,
+.ops-is-manual .hd-board button { opacity: .45; pointer-events: none; }
+
+.ops-home {
+  margin-bottom: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+}
+.ops-home-active #page-cockpit .cp-root > .cp-metrics { display: none; }
+.ops-home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.ops-home-head h2 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 650; }
+.ops-home-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.ops-home-badge { padding: 4px 10px; border-radius: 999px; background: var(--chip-bg); color: var(--ink); font-size: 12px; white-space: nowrap; }
+.ops-home-error { padding: 12px; color: var(--bad); font-size: 13px; }
+.ops-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ops-metric { min-width: 0; padding: 12px; border-radius: 12px; background: var(--input-bg); border: 1px solid var(--line); }
+.ops-metric span, .ops-metric small { display: block; color: var(--muted); font-size: 12px; }
+.ops-metric b { display: block; margin: 4px 0 2px; font-size: 23px; line-height: 1.25; font-weight: 650; }
+.ops-metric[data-tone="bad"] b { color: var(--bad); }
+.ops-metric[data-tone="ok"] b { color: var(--ok); }
+.ops-home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.ops-panel { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--input-bg); }
+.ops-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ops-panel-head h3 { margin: 0; font-size: 14px; font-weight: 620; }
+.ops-panel-head span { color: var(--muted); font-size: 11.5px; }
+.ops-device-list { display: grid; gap: 6px; max-height: 214px; overflow-y: auto; }
+.ops-device { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; background: var(--card); }
+.ops-device > div { min-width: 0; flex: 1; }
+.ops-device b, .ops-device small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-device b { font-size: 12.5px; font-weight: 600; }
+.ops-device small { color: var(--muted); font-size: 11px; }
+.ops-device em { color: var(--muted); font-size: 11px; font-style: normal; }
+.ops-device-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.ops-device[data-state="manual"] .ops-device-dot { background: var(--warn, var(--accent)); }
+.ops-device[data-state="off"] .ops-device-dot { background: var(--bad); }
+.ops-schedule-box { color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+.ops-schedule-box b { color: var(--ink); font-size: 13.5px; }
+.ops-schedule-box p { margin: 6px 0; }
+.ops-schedule-box ul { margin: 8px 0 0; padding-left: 18px; }
+.ops-review-list { display: grid; gap: 7px; }
+.ops-review-list > div { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; background: var(--card); }
+.ops-review-list b { min-width: 26px; font-size: 18px; font-weight: 650; }
+.ops-review-list span { color: var(--muted); font-size: 12px; }
+.ops-empty { padding: 12px; color: var(--muted); text-align: center; font-size: 12px; }
+
+@media (max-width: 1180px) {
+  .ops-global-bar { grid-template-columns: minmax(220px, 1fr) auto; }
+  .ops-global-meta { display: none; }
+  .ops-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .ops-global-bar { position: relative; top: 0; grid-template-columns: 1fr; gap: 10px; margin: 8px; }
+  .ops-global-main { flex-wrap: wrap; }
+  .ops-detail { flex-basis: 100%; white-space: normal; }
+  .ops-manual-btn { width: 100%; }
+  .ops-home { padding: 12px; }
+  .ops-metrics { grid-template-columns: 1fr 1fr; }
+  .ops-metric b { font-size: 19px; }
+}

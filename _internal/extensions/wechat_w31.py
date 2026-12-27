@@ -259,7 +259,9 @@ def status(path):
             and not exists(select 1 from w31_known k where k.account=i.account_key and k.name=trim(i.contact)) order by i.id desc limit 30""",FIRST)
         notices=c.execute("select count(*) from w30_events where kind='notice'").fetchone()[0]
         mode=c.execute("select value from w31_config where key='first_contact'").fetchone()
-        log=rows("select device,assignment,event,detail,at from w31_log order by id desc limit 20")
+        log=rows("select device,assignment,event,detail,at from w31_log where event<>'friend32' order by id desc limit 20")
+        log+=rows("""select device,assignment,'friend32' event,inbox_id||':'||state detail,created at
+                    from w30_events where kind='friend' order by inbox_id desc limit 100""")
     return dict(version=VERSION,devices=devices,batches=batches,friends=friends,first=held,notices=notices,first_contact=mode[0] if mode else 'hold',log=log)
 
 def routes(app,auth,path):

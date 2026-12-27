@@ -1,0 +1,15 @@
+#hid-unified .hu-body{white-space:pre-line;line-height:1.85;font-size:13px;overflow-wrap:anywhere;margin:8px 0 12px;color:inherit}
+.hu-notice{margin:0 0 12px;padding:10px 14px;border-left:3px solid #20b8bb;background:rgba(40,190,200,.09);line-height:1.7}
+#xhsMarkerFind{margin:8px 0;white-space:normal}
+#xhsMarkerFrame{cursor:crosshair}
+@media(max-width:1460px){
+  .topbar{flex-wrap:wrap;height:auto;gap:8px;padding:9px 14px}
+  .mode-dock{max-width:100%;flex-wrap:wrap;border-radius:19px}
+  .mode-btn{padding:7px 10px;gap:5px}
+}
+@media(max-width:1240px){
+  .topbar .mode-dock{order:3;width:100%;justify-content:center}
+}
+#xhsMarker .actions{flex-wrap:wrap}
+.hd-body .deck-main,.hd-body .pages-stage,.hd-body .pages-stage>section{min-width:0}
+.hd-body .pages-stage>section.hidden{display:none!important}

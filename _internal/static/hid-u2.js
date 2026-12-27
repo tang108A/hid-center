@@ -91,6 +91,18 @@ function bindInbox(){
     action.replaceWith(button('已人工处理',async()=>{await req('/review/'+id,{action:'replied'});await review(root.querySelector('#u2-review'))}));
    }
   }
+  const cells32=[...root.querySelectorAll('[data-inbox-chat]')].map(btn=>{
+    const id=Number(btn.dataset.inboxChat), item=lastInbox.find(i=>Number(i.id)===id);
+    return item?.kind==="friend" && !handled.has(id) && !held.has(id) ? [id,btn.closest('tr').cells[5]] : null;
+  }).filter(Boolean);
+  if(cells32.length && window.hidFriendState32) window.hidFriendState32().then(events=>{
+    for(const [id,cell] of cells32){
+      const v=events.find(x=>x.inbox===id);
+      if(!v || !cell.isConnected) continue;
+      cell.textContent=v.assignment ? [v.accepted,v.greeting,v.home].join(" · ") : v.last_error;
+      cell.title=v.last_error || "";
+    }
+  }).catch(()=>{});
  };
 }
 function bindProof(platform){

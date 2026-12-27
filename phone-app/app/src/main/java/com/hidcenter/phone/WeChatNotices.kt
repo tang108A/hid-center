@@ -1,0 +1,108 @@
+package com.hidcenter.phone
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.view.accessibility.AccessibilityEvent
+import java.util.UUID
+
+internal data class WeChatNotice(
+    val id: String,
+    val contact: String,
+    val body: String,
+    val kind: String,
+    val intent: PendingIntent?,
+    val signature: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+internal class WeChatNotices {
+    private val unread = ArrayDeque<WeChatNotice>()
+    private val recent = ArrayDeque<WeChatNotice>()
+
+    @Synchronized
+    fun add(event: AccessibilityEvent) {
+        val notification = event.parcelableData as? Notification ?: return
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val rawBody = (notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ?: event.text.lastOrNull()?.toString()).orEmpty().trim()
+        if (rawBody.isBlank()) return
+        val stripped = rawBody.replace(Regex("^\\[\\d+条\\]\\s*"), "").let { s ->
+            when {
+                title.isNotBlank() && s.startsWith("$title:") -> s.removePrefix("$title:").trim()
+                title.isNotBlank() && s.startsWith("$title：") -> s.removePrefix("$title：").trim()
+                else -> s
+            }
+        }
+        val body = stripped.ifBlank { rawBody }
+        val hasOtherSenderPrefix = Regex("^([^:：]{1,32})[:：]\\s").find(stripped)?.groupValues?.get(1)?.trim()
+            ?.let { sender -> sender.isNotEmpty() && sender != title && !sender.startsWith("http") } == true
+        val isSystemPrompt = isSystemNotice(body)
+        val kind = when {
+            title in listOf("新的朋友", "新朋友") || body.contains("请求添加你为朋友") ||
+                body.contains("请求添加你为好友") || body.contains("好友验证请求") ||
+                body.startsWith("我是群聊") -> "friend"
+            title.isBlank() || title in listOf("微信", "WeChat", "公告") -> "unknown"
+            isSystemPrompt -> "system"
+            notification.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) ||
+                Regex("[（(]\\d+[）)]$").containsMatchIn(title) ||
+                hasOtherSenderPrefix || body.contains("@所有人") || body.contains("[有人@我]") -> "group"
+            body in listOf("[语音]", "语音消息", "[Voice]") || body.startsWith("[语音]") -> "voice"
+            body.startsWith("[笔记]") || body.startsWith("[收藏笔记]") || body.contains("[笔记]") -> "note"
+            body in listOf("[图片]", "[照片]", "[视频]", "[表情]") -> "image"
+            Regex("^\\[[^\\]]+\\]$").matches(body) || body.startsWith("[语音通话]") || body.startsWith("[视频通话]") ||
+                body.startsWith("[链接]") || body.startsWith("[文件]") || body.startsWith("[转账]") ||
+                body.startsWith("[红包]") || body.startsWith("[位置]") || body.startsWith("[名片]") ||
+                body.startsWith("[聊天记录]") || body.startsWith("[小程序]") -> "unknown"
+            else -> "text"
+        }
+        append(title, body, kind, notification.contentIntent, notification.`when`.toString() + title + body)
+    }
+
+    @Synchronized
+    fun addVisible(contact: String, body: String, kind: String, dedupKey: String = "") {
+        val now = System.currentTimeMillis()
+        val key = "$contact\n$body\n$dedupKey"
+        if (unread.any { it.contact == contact && it.body == body && it.kind == kind }) return
+        if (recent.any { it.signature == key && now - it.createdAt < 25_000L }) return
+        val notice = WeChatNotice(UUID.randomUUID().toString(), contact, body, kind, null, key, now)
+        if (recent.size >= 96) recent.removeFirst()
+        if (unread.size >= 96) unread.removeFirst()
+        recent.addLast(notice)
+        unread.addLast(notice)
+    }
+
+    private fun append(contact: String, body: String, kind: String, intent: PendingIntent?, signature: String) {
+        if (recent.any { it.signature == signature }) return
+        val notice = WeChatNotice(UUID.randomUUID().toString(), contact, body, kind, intent, signature)
+        if (recent.size >= 96) recent.removeFirst()
+        if (unread.size >= 96) unread.removeFirst()
+        recent.addLast(notice)
+        unread.addLast(notice)
+    }
+
+    @Synchronized
+    fun peek(): WeChatNotice? = unread.firstOrNull()
+
+    @Synchronized
+    fun delivered(id: String) {
+        if (unread.firstOrNull()?.id == id) unread.removeFirst()
+    }
+
+    @Synchronized
+    fun find(id: String): WeChatNotice? = recent.firstOrNull { it.id == id }
+
+    companion object {
+        private val SYSTEM_MARKERS = listOf(
+            "你已添加了", "我通过了你的朋友验证请求", "现在可以开始聊天了", "现在我们可以开始聊天了",
+            "以上是打招呼的内容", "对方已通过你的朋友验证", "已添加为朋友", "开启了朋友验证",
+            "你们已经成为朋友", "对方把你加入了黑名单", "消息已发出，但被对方拒收了",
+            "撤回了一条消息", "拍了拍", "修改群名为", "邀请你加入了群聊",
+        )
+
+        fun isSystemNotice(body: String): Boolean {
+            val t = body.trim()
+            return t.isNotEmpty() && SYSTEM_MARKERS.any { t.contains(it) }
+        }
+    }
+}

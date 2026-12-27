@@ -1,0 +1,653 @@
+/* ==========================================================================
+   HID 三平台指挥舱 · 三栏工作区 + 驾驶舱
+   文件：hid-deck.css        命名空间：.hd-*（三栏骨架） / .cp-*（驾驶舱）
+   原则：
+     1. 只使用 app.css 已定义的 CSS 变量（--card/--line/--ink/--muted/--accent...）
+        → 自带 cyber / aurora / light 三主题，切换主题不需要改这里
+     2. 全部规则都在 .hd-* / .cp-* 命名空间内，不碰 app.css 任何既有选择器
+     3. 数字区域不放动效，动效只放背景层与状态点
+   ========================================================================== */
+
+/* ---------- 三栏骨架 ---------- */
+.hd-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 0 16px 32px;
+  width: 100%;
+}
+
+/* .deck-main 被移进 .hd-body 后，自身内边距交给 hd-body 统一管 */
+.hd-body > .deck-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 14px 0 8px;
+}
+
+.hd-rail {
+  flex: 0 0 262px;
+  width: 262px;
+  position: sticky;
+  top: 116px;
+  max-height: calc(100vh - 132px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 0 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.hd-rail-r { flex-basis: 286px; width: 286px; }
+
+/* 抖音 / 小红书独立页会隐藏第二层子导航（.subbar-wrap.ext-mode），
+   顶栏变矮，侧栏的吸顶位置要跟着上移，否则上面留一条空档 */
+.deck-shell:has(.subbar-wrap.ext-mode) .hd-rail { top: 74px; max-height: calc(100vh - 90px); }
+.hd-rail::-webkit-scrollbar { width: 6px; }
+.hd-rail::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+.hd-rail::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- 侧栏卡片 ---------- */
+.hd-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 12px 10px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+}
+.hd-card-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hd-card-h b {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  font-weight: 650;
+}
+.hd-card-h span {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 设备墙 ---------- */
+.hd-devs { display: flex; flex-direction: column; gap: 6px; }
+
+.hd-dev {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--input-bg);
+  border: 1px solid var(--line);
+  transition: border-color 0.16s, background 0.16s, transform 0.16s;
+  cursor: pointer;
+}
+.hd-dev:hover {
+  border-color: var(--line-strong);
+  background: var(--row-hover);
+  transform: translateX(2px);
+}
+.hd-dev-main { min-width: 0; flex: 1; }
+.hd-dev-main b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hd-dev-main span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.hd-dev em {
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hd-dev em.tone-wx { background: rgba(52, 211, 153, 0.14); color: var(--wx); }
+.hd-dev em.tone-dy { background: rgba(255, 77, 109, 0.14); color: var(--dy); }
+.hd-dev em.tone-xhs { background: rgba(255, 98, 71, 0.14); color: var(--xhs); }
+
+/* 状态点：绿=在干活 / 蓝=在线空闲 / 红=离线 / 灰=停用 */
+.hd-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  position: relative;
+}
+.hd-dev[data-state="live"] .hd-dot { background: var(--ok); }
+.hd-dev[data-state="idle"] .hd-dot { background: var(--accent); }
+.hd-dev[data-state="off"] .hd-dot { background: var(--bad); }
+.hd-dev[data-state="dis"] .hd-dot { background: var(--muted); opacity: 0.5; }
+
+/* 只有「在干活」的点带脉冲 —— 这是信息，不是装饰 */
+.hd-dev[data-state="live"] .hd-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1px solid var(--ok);
+  animation: hd-pulse 2.4s ease-out infinite;
+}
+@keyframes hd-pulse {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  70% { transform: scale(1.5); opacity: 0; }
+  100% { opacity: 0; }
+}
+
+.hd-empty {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 12px 4px;
+  text-align: center;
+}
+
+/* ---------- 右栏：总闸 ---------- */
+.hd-gate-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.hd-gate {
+  flex: 1;
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 9px 6px;
+  cursor: pointer;
+  transition: all 0.16s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.hd-gate:hover { border-color: var(--line-strong); background: var(--row-hover); }
+.hd-gate[data-tone="stop"]:hover { border-color: var(--bad); color: var(--bad); background: var(--chip-bad-bg); }
+.hd-gate[data-tone="go"]:hover { border-color: var(--ok); color: var(--ok); background: var(--chip-ok-bg); }
+.hd-gate:active { transform: scale(0.98); }
+.hd-gate:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.hd-toggles { display: flex; flex-direction: column; gap: 1px; }
+.hd-tog {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.14s;
+  border: 1px solid transparent;
+}
+.hd-tog:hover { background: var(--row-hover); border-color: var(--line); }
+.hd-tog-main { flex: 1; min-width: 0; }
+.hd-tog-main b { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.hd-tog-main span { display: block; font-size: 10.5px; color: var(--muted); }
+
+/* 拨杆 */
+.hd-sw {
+  flex: 0 0 auto;
+  width: 34px; height: 19px;
+  border-radius: 999px;
+  background: var(--line);
+  position: relative;
+  transition: background 0.18s;
+}
+.hd-sw::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.18s, background 0.18s;
+}
+.hd-tog[data-on="1"] .hd-sw { background: rgba(52, 211, 153, 0.32); }
+.hd-tog[data-on="1"] .hd-sw::after { transform: translateX(15px); background: var(--ok); }
+.hd-tog[data-on="0"] .hd-sw { background: rgba(251, 113, 133, 0.24); }
+.hd-tog[data-on="0"] .hd-sw::after { background: var(--bad); }
+
+.hd-fine {
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--muted);
+  padding: 8px 2px 0;
+  border-top: 1px dashed var(--line);
+  margin-top: 6px;
+}
+.hd-fine b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- 驾驶舱页 ---------- */
+.cp-root { display: flex; flex-direction: column; gap: 12px; }
+
+/* 指标带：固定 5 列。用 auto-fit+minmax 会在中等宽度下折成 4+1，很丑 */
+.cp-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.cp-metric {
+  background: linear-gradient(150deg, var(--card), var(--surface));
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 11px 13px 10px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.cp-metric::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.7;
+}
+.cp-metric[data-tone="ok"]::before { background: var(--ok); }
+.cp-metric[data-tone="bad"]::before { background: var(--bad); }
+.cp-metric[data-tone="warn"]::before { background: var(--warn); }
+.cp-metric span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+  margin-bottom: 2px;
+}
+.cp-metric b {
+  display: block;
+  font-size: clamp(18px, 1.05vw + 8px, 24px);
+  line-height: 1.2;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-metric b i {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 3px;
+}
+.cp-metric em {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* 告警条 */
+.cp-alerts { display: flex; flex-direction: column; gap: 7px; }
+.cp-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+.cp-alert::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px; height: 6px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.cp-alert[data-tone="bad"] { border-color: rgba(251, 113, 133, 0.34); background: var(--chip-bad-bg); }
+.cp-alert[data-tone="bad"]::before { background: var(--bad); }
+.cp-alert[data-tone="ok"] { border-color: rgba(52, 211, 153, 0.3); background: var(--chip-ok-bg); }
+.cp-alert[data-tone="ok"]::before { background: var(--ok); }
+.cp-alert b { font-weight: 650; }
+
+/* 三条业务道：固定 3 列，保证三平台永远并排可比 */
+.cp-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.cp-lane {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 13px 11px;
+  box-shadow: var(--shadow-card);
+  position: relative;
+  overflow: hidden;
+  min-height: 188px;
+}
+.cp-lane::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+}
+.cp-lane[data-k="wx"]::before { background: var(--wx); }
+.cp-lane[data-k="dy"]::before { background: var(--dy); }
+.cp-lane[data-k="xhs"]::before { background: var(--xhs); }
+
+.cp-lane-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cp-lane-h b { font-size: 13px; font-weight: 660; color: var(--ink); }
+.cp-lane-h .cp-led {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.cp-lane[data-k="wx"] .cp-led { background: var(--wx); }
+.cp-lane[data-k="dy"] .cp-led { background: var(--dy); }
+.cp-lane[data-k="xhs"] .cp-led { background: var(--xhs); }
+.cp-lane-h .cp-tag {
+  margin-left: auto;
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cp-lane-h .cp-tag[data-on="1"] { background: var(--chip-ok-bg); color: var(--ok); }
+.cp-lane-h .cp-tag[data-on="0"] { background: var(--chip-bad-bg); color: var(--bad); }
+
+.cp-nums {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cp-nums > div {
+  background: var(--input-bg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+.cp-nums b {
+  display: block;
+  font-size: 16px;
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.cp-nums span { display: block; font-size: 10px; color: var(--muted); }
+
+.cp-miss {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1.62;
+  color: var(--muted);
+  flex: 1 1 auto;
+}
+.cp-miss li { display: flex; gap: 5px; }
+.cp-miss li::before { content: "·"; color: var(--bad); font-weight: 700; }
+.cp-miss li.ok::before { content: "✓"; color: var(--ok); }
+.cp-miss li b { color: var(--ink); font-weight: 600; }
+
+.cp-lane-f {
+  display: flex;
+  gap: 7px;
+  margin-top: auto;
+}
+.cp-go {
+  flex: 1;
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--input-bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 7px 4px;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+.cp-go:hover { border-color: var(--line-strong); background: var(--row-hover); }
+.cp-go:active { transform: scale(0.98); }
+
+/* 时间线 */
+.cp-time {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-card);
+}
+.cp-time h3 {
+  margin: 0 0 9px;
+  font-size: 12px;
+  font-weight: 640;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+.cp-time ul { list-style: none; margin: 0; padding: 0; }
+.cp-time li {
+  display: flex;
+  gap: 10px;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--muted);
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.cp-time li:last-child { border-bottom: 0; }
+.cp-time li time {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.cp-time li span {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-time li em {
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.cp-fail {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--line-strong);
+  background: var(--card);
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1580px) {
+  .hd-rail-l { flex: 0 0 236px; width: 236px; }
+  .hd-rail-r { flex: 0 0 258px; width: 258px; }
+}
+@media (max-width: 1360px) {
+  /* 注意：.hd-rail 基线是 flex: 0 0 262px 简写，
+     这里必须用同样形式的简写覆盖，单写 flex-basis 会被简写里的值盖掉 */
+  .hd-rail-r {
+    flex: 0 0 100%;
+    width: 100%;
+    position: static;
+    max-height: none;
+    order: 3;
+    padding: 0;
+    /* 换行后成了整行宽，不能再竖着排一排卡片（单机开关会被拉到两端），
+       改成横向网格，一到三列自适应 */
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  .hd-rail-r .hd-card { margin-bottom: 0; }
+  .hd-body { flex-wrap: wrap; }
+  .hd-body > .deck-main { flex: 1 1 640px; }
+  /* 左栏保持 order 0（留在主画布前面），只有右栏换行到底部。
+     12-12 第一版这里错写成 .hd-rail-l { order: 2 }，
+     结果左栏被甩到主画布右边，看着像「右栏没换行」，
+     其实是设备墙跑到右边去了。 */
+}
+@media (max-width: 1120px) {
+  .hd-rail-l {
+    flex: 0 0 100%;
+    width: 100%;
+    position: static;
+    max-height: none;
+    padding: 0;
+    order: 3;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  .hd-rail-l .hd-card { margin-bottom: 0; }
+  .hd-body > .deck-main { flex: 1 1 100%; order: 1; }
+  .hd-devs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+}
+@media (max-width: 820px) {
+  .hd-body { padding: 0 10px 24px; gap: 10px; }
+  .cp-lanes { grid-template-columns: 1fr; }
+  .cp-metrics { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 1240px) {
+  .cp-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cp-lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .cp-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-lanes { grid-template-columns: 1fr; }
+  .cp-nums b { font-size: 14px; }
+}
+
+/* 打印时去掉侧栏，只留主画布 */
+@media print {
+  .hd-rail { display: none; }
+}
+
+/* ==========================================================================
+   板子通道面板（注入在抖音 / 小红书页里，命名空间 .hd-board / .hd-bx）
+   为什么要有它：这两页原有按钮全部打手机通道，手机端只放行 6 个动作，
+                 hid_click / hid_swipe / hid_back 拿不到 → 点了没反应。
+                 板子（ESP32）不走白名单，tap / swipe / paste 立刻生效。
+   ========================================================================== */
+.hd-board {
+  margin: 14px 0 0;
+  padding: 12px 12px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+.hd-board-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hd-board-h b { font-size: 13px; color: var(--ink); }
+.hd-board-h span { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--muted); }
+
+.hd-bx {
+  border: 1px solid var(--line-strong);
+  background: var(--row-hover);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  font-family: inherit;
+}
+.hd-bx:hover { border-color: var(--accent); color: var(--accent); }
+.hd-bx:active { transform: scale(0.98); }
+
+.hd-shot {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0f16;
+  margin-bottom: 8px;
+}
+.hd-shot img {
+  display: block;
+  width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+  cursor: crosshair;
+  user-select: none;
+}
+.hd-shot i {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  font-style: normal;
+  font-size: 11px;
+  color: #cbd5e1;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 6px;
+  padding: 2px 6px;
+  pointer-events: none;
+}
+
+.hd-board-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+
+.hd-board-ta {
+  width: 100%;
+  min-height: 52px;
+  resize: vertical;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--row-hover);
+  color: var(--ink);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  box-sizing: border-box;
+}
