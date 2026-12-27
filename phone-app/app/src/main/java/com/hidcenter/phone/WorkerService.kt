@@ -68,8 +68,8 @@ class WorkerService : Service() {
         return runCatching {
             val info = packageManager.getPackageInfo(packageName, 0)
             val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-            (info.versionName ?: "1.6.8") to code
-        }.getOrDefault("1.6.8" to 44)
+            (info.versionName ?: "1.6.9") to code
+        }.getOrDefault("1.6.9" to 45)
     }
 
     private fun recordCommandOutcome(prefs: Prefs, ok: Boolean, detail: String) {
@@ -90,7 +90,7 @@ class WorkerService : Service() {
             prefs.pauseUntilMs = System.currentTimeMillis() + cooldownMs
             prefs.lastError = reason
             runCatching {
-                getSystemService(NotificationManager::class.java).notify(1, notification("报警：$reason"))
+                getSystemService(NotificationManager::class.java)?.notify(1, notification("报警：$reason"))
             }
         }
     }
@@ -122,7 +122,7 @@ class WorkerService : Service() {
                             prefs.pauseUntilMs = 0L
                             prefs.consecutiveFailures = 0
                             runCatching {
-                                getSystemService(NotificationManager::class.java).notify(1, notification("冷却结束，已自动恢复轮询"))
+                                getSystemService(NotificationManager::class.java)?.notify(1, notification("冷却结束，已自动恢复轮询"))
                             }
                         }
                     }
@@ -307,7 +307,7 @@ class WorkerService : Service() {
                     wechatResults[key] = it
                 }
                 api.result(prefs.token, command.id, result.first, result.second)
-                prefs.lastAction = result.second
+                prefs.lastAction = if (command.operation == "transcribe_voice") "语音转写已处理" else result.second
                 recordCommandOutcome(prefs, result.first, result.second)
             }
             "inject_touch" -> {
@@ -500,7 +500,7 @@ class WorkerService : Service() {
                 var directErr: String? = null
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     try {
-                        val cb = getSystemService(android.content.ClipboardManager::class.java)
+                        val cb = getSystemService(android.content.ClipboardManager::class.java) ?: error("手机剪贴板不可用")
                         cb.setPrimaryClip(android.content.ClipData.newPlainText("hid", command.text))
                     } catch (e: Exception) {
                         directErr = e.message ?: "直接写入剪贴板失败"
@@ -575,14 +575,14 @@ class WorkerService : Service() {
                 requestingPaste.set(false)
             }
             prefs.lastAction = message
-            getSystemService(NotificationManager::class.java).notify(1, notification(message))
+            getSystemService(NotificationManager::class.java)?.notify(1, notification(message))
         }.start()
     }
 
     private fun notification(status: String? = null): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW)
-        manager.createNotificationChannel(channel)
+        manager?.createNotificationChannel(channel)
         fun action(name: String, label: String, code: Int): Notification.Action {
             val pending = PendingIntent.getService(this, code, Intent(this, WorkerService::class.java).setAction(name),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

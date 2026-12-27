@@ -97,7 +97,7 @@ class ClipActivity : Activity() {
 
     private fun writeAndCheck(data: ClipData) {
         check(hasWindowFocus()) { "写剪贴板时手机窗口失去焦点" }
-        val clipboard = getSystemService(ClipboardManager::class.java)
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: error("手机剪贴板不可用")
         clipboard.setPrimaryClip(data)
         val expected = data.getItemAt(0)
         val actual = clipboard.primaryClip?.getItemAt(0)

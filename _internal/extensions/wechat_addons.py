@@ -480,7 +480,7 @@ def device_ready(device_id: int) -> tuple[bool, str]:
         if busy_assignment:
             return False, "其他任务进行中"
         queued = db.execute(
-            "SELECT COUNT(*) FROM commands WHERE device_id=? AND status IN ('queued','delivered')",
+            "SELECT COUNT(*) FROM commands WHERE device_id=? AND status IN ('queued','delivered','w36_hold','w30_hold','w31_hold')",
             (device_id,),
         ).fetchone()[0]
         if queued:
@@ -644,6 +644,10 @@ def monitor_inbox(cfg: dict) -> None:
     w35.check_home(APP_DB,active)
     w31.tick(APP_DB,active)
     w35.release(APP_DB,active)
+    try:
+        w36.tick(APP_DB,active,device_ready)
+    except Exception:
+        log.exception("W36 接待处理异常，停止释放待发指令")
     w30.group_events(APP_DB,cfg,create_group_task,active)
     with app_db() as main:
         muted=[(r[0],) for r in main.execute("SELECT task FROM w30_groups WHERE state='muted' AND task IS NOT NULL")]
@@ -798,12 +802,13 @@ import profiles_api
 import publish_api
 import ops_api
 import content_auto_api
-import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30,wechat_w31 as w31,wechat_w35 as w35
+import u2_verify,u2_review,wechat_mute,wechat_flow30 as w30,wechat_w31 as w31,wechat_w35 as w35,wechat_w36 as w36
 observer=w30.Observer(APP_DB)
 u2_verify.install(app,require_browser_admin,APP_DB)
 u2_review.install(app,require_browser_admin,APP_DB)
 wechat_mute.install(app,require_browser_admin,APP_DB)
 w31.routes(app,require_browser_admin,APP_DB)
+w36.routes(app,require_browser_admin,APP_DB)
 import lifecycle
 LIFECYCLE = lifecycle.LifecycleManager(HOME, MAIN)
 LIFECYCLE.install(app, require_browser_admin)
@@ -867,7 +872,7 @@ async def http_error(_: Request, exc: HTTPException):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version":"20261219-U3.9-F22.2","wechat_revision":w30.VERSION,"reception_patch":"20261227-W33","wechat_delivery":w35.VERSION,"features":["group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
+    return {"ok": True, "version":"20261219-U3.9-F22.2","wechat_revision":w30.VERSION,"reception_patch":"20261227-W33","wechat_delivery":w36.VERSION,"features":["wechat_conversation_w36","group_join","campaign_schedule","materials","production_jobs","media_export","live_guard","device_profiles","publish_guard","ops_manual_gate","ai_publish_pack","image_edit","content_auto_dry_run","content_auto_live_xhs_single","factory_cleanup_f2","factory_drafts_f4","factory_stories_f6","factory_unified_f7","studio_f8","profiles_f9","copy_first_17","content_agents_shadow_f11","material_review_f11_1","content_agents_ui_f11_1","real_model_agents_f12","three_route_auto_pipeline_f13","last_tab_close_shutdown_f14","direct_d_emotion_green_f15","dual_role_green_f16","inbox_manual_delete_f17","contact_mute_guard_f18","automatic_machine_pipeline_f18","independent_audio_library_f19","single_chain_drawers_f19","ai_router_f20","ai_idempotent_ledger_f20","energized_pipeline_f21","branch_converge_pipeline_f22"],"story_version":story_api.VER,"story_rules":"W2"}
 
 
 @app.get("/api/admin/campaign-schedule")
@@ -1025,6 +1030,7 @@ def startup() -> None:
     import wechat_w33
     wechat_w33.deploy(APP_DB)
     w35.deploy(APP_DB)
+    w36.deploy(APP_DB)
     publish_api.start_worker()
     content_auto_api.start_worker()
     resumed=line_api.resume_autos()

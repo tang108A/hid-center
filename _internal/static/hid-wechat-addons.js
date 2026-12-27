@@ -514,7 +514,8 @@
   };
   function statusHtml(d) {
     const name = (id) => esc((d.devices.find((x) => Number(x.id) === Number(id)) || {}).name || "设备 " + id);
-    return '<div class="panel wxa-panel"><h2>手机</h2>' + table(["手机", "心跳", "领任务", "页面", "提醒"], d.devices.map((x) => [
+    return '<div class="panel wxa-panel"><h2>微信沟通 · W36</h2><div class="actions"><button type="button" class="primary" data-w36-open>沟通复盘与接待设置</button><span class="muted">补充回复、语音转写、日常沟通与人工处理</span></div></div>' +
+     '<div class="panel wxa-panel"><h2>手机</h2>'  + table(["手机", "心跳", "领任务", "页面", "提醒"], d.devices.map((x) => [
       name(x.id), x.phone ? "正常" : "离线", (x.waiting ? x.waiting + " 条等待领取" : "没有积压") + '<div class="muted">最近领取 ' + utc(x.last_claim && x.last_claim.delivered_at) + "</div>",
       esc(pageNames[x.page] || x.page) + '<div class="muted">' + esc(x.page_reason || "") + "</div>",
       (x.alert ? '<b class="wxa-bad">' + esc(x.alert) + "</b>" : "—") + (x.page === "stuck" ? "<div>" + btn('data-w31-page="' + x.id + '"', "手机已处理，重新核对") + "</div>" : ""),
@@ -542,6 +543,7 @@
     const draw = async () => { root.innerHTML = statusHtml(await extApi("/api/admin/w31/status")); };
     root.innerHTML = '<div class="panel"><p class="muted">正在读取…</p></div>';
     root.onclick = async (event) => {
+      if (event.target.closest('[data-w36-open]')) { window.hidConversation36({extApi,post,esc}); return; }
       const b = event.target.closest("[data-w31-page],[data-w31-inbox],[data-w35-checked]");
       if (!b) return;
       b.disabled = true;

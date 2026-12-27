@@ -217,7 +217,7 @@ def decide(path,inbox,action):
 def explain(cmd):
     """Three different failures that used to share one sentence."""
     if not cmd or cmd['status']=='done':return ''
-    if cmd['status'] in ('queued','w30_hold','w31_hold'):return '排队中'
+    if cmd['status'] in ('queued','w30_hold','w31_hold','w36_hold'):return '排队中'
     if cmd['status']=='delivered':return '已领取，等待回执'
     if not cmd['delivery_count']:return '未领取，手机没有执行'
     if cmd['action']=='wechat' and any(x in str(cmd['detail'] or '') for x in ('未确认微信清空','不确定是否发送','无回执')):return UNKNOWN

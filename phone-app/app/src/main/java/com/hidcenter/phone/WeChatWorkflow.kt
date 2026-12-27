@@ -31,6 +31,9 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
     private var directoryWorkflow = -1L
     private var quickWorkflow = -1L
     private var directoryCursor = GroupDirectoryCursor()
+    private var followGuard36 = -1L
+    private var incoming36: List<String> = emptyList()
+    private var contact36: WeChatNotice? = null
     private val handledGroupCards = HashMap<String, MutableSet<String>>()
 
     fun execute(command: Command): String {
@@ -38,6 +41,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         try {
             return when (command.operation) {
                 "open_inbox" -> openInbox(command)
+                "transcribe_voice" -> transcribeVoice(command)
                 "open_group" -> openGroup(command)
                 "directory_next" -> openNextDirectoryGroup(command)
                 "accept_friend" -> acceptFriend(command)
@@ -62,6 +66,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
                     "已确认文案粘贴到输入框"
                 }
                 "prepare", "restore_focus" -> {
+                    ensureTurn36(command)
                     focusComposer(command.workflowId)
                     "已确认目标会话的空白输入框获得焦点"
                 }
@@ -99,6 +104,88 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             }) { "未确认上一条回复，或已有新消息" }
         }
         return fields.singleOrNull { cleanLabel(it.text) == name }
+    }
+
+    // Use WeChat's own conversion on the newest incoming voice bubble only.
+    // Do not play, record or forward any audio. Never press an approximate menu position.
+    private fun transcribeVoice(command: Command): String {
+        val n = service.notices.find(command.eventId) ?: error("语音来信已过期")
+        val name = cleanLabel(command.contact)
+        check(n.kind == "voice" && n.id.startsWith("v36_") && name.isNotBlank() &&
+            n.contact == name && service.notices.latestFor(n) &&
+            System.currentTimeMillis() - n.createdAt in 0..600_000L) { "语音来信身份或时效不符" }
+        selectChats(openHome())
+        val row = root()?.let { exactRow(it, name) } ?: error("语音联系人不唯一或不可见")
+        val container = clickable(row) ?: error("未识别会话行")
+        check(nodes(container).any { it.isVisibleToUser &&
+            (cleanLabel(it.text).contains("[语音]") || cleanLabel(it.contentDescription).contains("语音消息")) }) {
+            "会话列表末条并非可核实语音"
+        }
+        check(tapControl(row))
+        try {
+            val page = await("未核实语音私信") {
+                root()?.takeIf { inChat(it, name, false) && composer(it)?.let(::draft)?.isEmpty() == true }
+            }
+            val top = chatTop(page) ?: error("无法核对标题")
+            val bottom = composer(page)?.let(::bounds)?.top ?: error("找不到输入区")
+            val width = bounds(page).width()
+            val voice = Regex("^(?:[语音消息 ]*)?(?:[1-9]|[1-5][0-9]|60)[秒”″\"]$")
+            fun visible(node: Node) = node.isVisibleToUser && !node.isEditable &&
+                bounds(node).top > top && bounds(node).bottom <= bottom && incomingBounds(node, width)
+            val prior = nodes(page).filter { it.isVisibleToUser }.map { cleanLabel(it.text) }.toSet()
+            val bubble = nodes(page).filter { it ->
+                visible(it) && (voice.matches(cleanLabel(it.text)) ||
+                    cleanLabel(it.contentDescription).let { s -> s.contains("语音") && !s.contains("转文字") })
+            }.distinctBy { bounds(it).centerY() / 28 }.maxByOrNull { bounds(it).bottom }
+                ?: error("没有可验证的收到语音")
+            val base = bounds(bubble)
+            check(nodes(page).none { visible(it) && bounds(it).top > base.bottom + 8 &&
+                (cleanLabel(it.text).isNotBlank() || cleanLabel(it.contentDescription).isNotBlank()) }) { "语音后已有其他内容" }
+            check(service.notices.latestFor(n))
+            var candidate: Node? = bubble
+            var opened = false
+            repeat(4) {
+                val control = candidate ?: return@repeat
+                if (!opened && control.isLongClickable && bounds(control).width() < width * 4 / 5 &&
+                    bounds(control).height() < bounds(page).height() / 4) {
+                    opened = control.performAction(Node.ACTION_LONG_CLICK)
+                }
+                candidate = control.parent
+            }
+            check(opened) { "语音未开放长按入口" }
+            val convert = await("未找到唯一的转文字菜单") {
+                root()?.let { unique(it, "转文字", "转文字（普通话）", "转换为文字") }
+            }
+            check(service.notices.latestFor(n) && pressControl(convert))
+            val deadline = SystemClock.elapsedRealtime() + 13_000L
+            var last = ""
+            while (SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(420)
+                val cur = root() ?: continue
+                if (!inChat(cur, name, false) || !service.notices.latestFor(n)) error("转写期间会话发生变化")
+                val marker = nodes(cur).filter { visible(it) && (voice.matches(cleanLabel(it.text)) ||
+                    cleanLabel(it.contentDescription).contains("语音")) }.maxByOrNull { bounds(it).bottom } ?: continue
+                val box = bounds(marker)
+                val words = nodes(cur).filter {
+                    visible(it) && bounds(it).top >= box.bottom - 4 && bounds(it).top < box.bottom + width / 5 &&
+                    it.className?.toString()?.endsWith("TextView") == true
+                }.map { cleanLabel(it.text) }.filter {
+                    it.length in 1..235 && it !in prior && !it.contains("转文字") &&
+                    !it.contains("转换中") && !it.contains("识别中") && !it.contains("无法识别") &&
+                    !it.contains("转写失败") && !it.contains("转换失败") && !it.endsWith("…") &&
+                    !it.contains("重新转换") && it != "收起" && it != "复制" && !it.contains("未能识别")
+                }.distinct().toList()
+                val text = words.singleOrNull().orEmpty()
+                if (text.isNotBlank() && text == last) {
+                    service.notices.verifiedTranscript(n, text)
+                    return "W36V|" + text + "|END"
+                }
+                last = text
+            }
+            error("未取得唯一、稳定的语音转写")
+        } finally {
+            returnToHome()
+        }
     }
 
     private fun openInbox(command: Command): String {
@@ -184,6 +271,8 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             return "skip_group"
         }
         remember(command, notice.contact)
+        contact36 = service.notices.latestNotice(notice.contact) ?: notice
+        followGuard36 = -1L
         return "已核对私信会话"
     }
 
@@ -868,7 +957,23 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         }
     }
 
+    private fun ensureTurn36(command: Command) {
+        if (followGuard36 != command.workflowId || groupChat || workflow < 0) return
+        val latest = root() ?: error("核对第二条时页面不可见")
+        val old = contact36 ?: error("会话未绑定")
+        check(inChat(latest, recipient, false) && old.contact == recipient && service.notices.latestFor(old)) {
+            "会话已变或有新来信，第二条未发送"
+        }
+        val now = visibleIncomingLabels(latest)
+        if (now.isNotEmpty() && (now.lastOrNull() != incoming36.lastOrNull() ||
+            (now.size > incoming36.size && now.take(incoming36.size) == incoming36))) {
+            service.notices.addVisible(recipient, now.last(), classifyVisibleBody(now.last()))
+            error("对方已补话，第二条未发送")
+        }
+    }
+
     private fun sendText(command: Command): String {
+        ensureTurn36(command)
         val initial = await("无法定位目标微信会话的输入框") {
             checkedChat(command.workflowId)?.let(::composer)
         }
@@ -896,7 +1001,14 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
             }.map { clickable(it) ?: it }.distinct().toList()
             controls.singleOrNull()
         }
+        ensureTurn36(command)
+        val seen = if (!groupChat && !command.returnHome && contact36?.contact == recipient)
+            root()?.let { visibleIncomingLabels(it) } else null
         check(pressControl(send)) { "微信未接受发送操作" }
+        if (seen != null) {
+            incoming36 = seen
+            followGuard36 = command.workflowId
+        }
         await("未确认微信清空输入框，请核对是否已发送") {
             checkedChat(command.workflowId)?.takeIf { composer(it)?.let(::draft)?.isEmpty() == true }
         }
@@ -1250,7 +1362,8 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         WeChatNotices.isSystemNotice(label) -> "system"
         label.startsWith("[笔记]") || label.startsWith("[收藏笔记]") || label.contains("[笔记]") -> "note"
         label == "[语音]" || label.startsWith("[语音]") -> "voice"
-        label in listOf("[图片]", "[照片]", "[视频]", "[表情]") -> "image"
+        WeChatNotices.face(label) -> "text"
+        WeChatNotices.sticker(label) || label in listOf("[图片]", "[照片]", "[视频]") -> "image"
         Regex("^\\[[^\\]]+\\]$").matches(label) || label.startsWith("[语音通话]") || label.startsWith("[视频通话]") ||
             label.startsWith("[链接]") || label.startsWith("[文件]") || label.startsWith("[转账]") ||
             label.startsWith("[红包]") || label.startsWith("[位置]") || label.startsWith("[名片]") ||
@@ -1629,7 +1742,7 @@ internal class WeChatWorkflow(private val service: HidAccessibilityService) {
         val want = cleanLabel(body)
         return nodes(page).any {
             val box = bounds(it)
-            val txt = cleanLabel(it.text)
+            val txt = cleanLabel(it.text).ifBlank { cleanLabel(it.contentDescription) }
             val matches = txt == want ||
                 (want.endsWith("...") && txt.startsWith(want.removeSuffix("..."))) ||
                 (want.endsWith("…") && txt.startsWith(want.removeSuffix("…")))

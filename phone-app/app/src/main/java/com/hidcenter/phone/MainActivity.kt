@@ -27,16 +27,16 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         val ver = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         if (ver.isNotBlank()) {
-            findViewById<TextView>(R.id.title).text = "HID 手机端 v$ver"
+            requireViewById<TextView>(R.id.title).text = "HID 手机端 v$ver"
         }
         val prefs = Prefs(this)
-        findViewById<EditText>(R.id.baseUrl).setText(prefs.baseUrl)
-        findViewById<EditText>(R.id.token).setText(prefs.token)
+        requireViewById<EditText>(R.id.baseUrl).setText(prefs.baseUrl)
+        requireViewById<EditText>(R.id.token).setText(prefs.token)
         if (Build.VERSION.SDK_INT >= 33) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        findViewById<Button>(R.id.save).setOnClickListener {
-            val address = findViewById<EditText>(R.id.baseUrl)
+        requireViewById<Button>(R.id.save).setOnClickListener {
+            val address = requireViewById<EditText>(R.id.baseUrl)
             val rawAddress = address.text.toString().trim()
             val parsed = rawAddress.toHttpUrlOrNull()
             if (parsed == null || parsed.host in setOf("localhost", "127.0.0.1", "0.0.0.0", "::1") ||
@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
                 address.error = "请输入手机能访问的中控地址，含 http:// 或 https://"
                 return@setOnClickListener
             }
-            val token = findViewById<EditText>(R.id.token)
+            val token = requireViewById<EditText>(R.id.token)
             if (token.text.isBlank()) {
                 token.error = "请填写设备的手机令牌"
                 return@setOnClickListener
@@ -64,15 +64,15 @@ class MainActivity : AppCompatActivity() {
             }
             paint()
         }
-        findViewById<Button>(R.id.stop).setOnClickListener {
+        requireViewById<Button>(R.id.stop).setOnClickListener {
             prefs.running = false
             stopService(Intent(this, WorkerService::class.java))
             paint()
         }
-        findViewById<Button>(R.id.access).setOnClickListener {
+        requireViewById<Button>(R.id.access).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        findViewById<Button>(R.id.battery).setOnClickListener {
+        requireViewById<Button>(R.id.battery).setOnClickListener {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             intent.data = Uri.parse("package:$packageName")
             runCatching { startActivity(intent) }.onFailure {
@@ -94,7 +94,7 @@ class MainActivity : AppCompatActivity() {
     private fun paint() {
         val prefs = Prefs(this)
         val power = getSystemService(PowerManager::class.java)
-        val battery = if (power.isIgnoringBatteryOptimizations(packageName)) "已忽略电池优化" else "仍受电池优化"
+        val battery = if (power?.isIgnoringBatteryOptimizations(packageName) == true) "已忽略电池优化" else "仍受电池优化"
         val access = if (HidAccessibilityService.instance != null) "无障碍已开" else "无障碍未开"
         val remainSec = ((prefs.pauseUntilMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
         val run = when {
@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
             prefs.pauseReason.isNotBlank() -> "正在自动恢复…"
             else -> "运行中"
         }
-        findViewById<TextView>(R.id.status).text = listOf(
+        requireViewById<TextView>(R.id.status).text = listOf(
             run,
             access,
             battery,

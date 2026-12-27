@@ -50,6 +50,7 @@ def rules():
              and q.action='wechat' and q.status='done' and q.delivery_count=1 and json_valid(q.payload)
              and json_extract(q.payload,'$.operation')='send_text' and length(trim(json_extract(q.payload,'$.text')))>0
              and s.stage in ('city_note','mode_ask','salary_reply','material_request') and s.followup_sent_count=0
+             and not exists(select 1 from w36_mode m where m.device=i.device_id and m.account=i.account_key and m.name=trim(i.contact) and m.mode<>'recruit')
              and s.muted=0 and s.closed_for_manual=0 and s.declined=0
              and not exists(select 1 from inbox_items j where j.account_key=i.account_key and trim(j.contact)=trim(i.contact) and j.id>i.id and j.status<>'echo')
              and exists(select 1 from settings where key='recruiting' and json_extract(value,'$.enabled')=1 and json_extract(value,'$.followup_enabled')=1)
@@ -108,6 +109,7 @@ def rules():
     'w35_defer':f"""after insert on inbox_items when new.status='queued' and new.kind in ('text','note','image')
        and exists(select 1 from w30_live where id=new.device_id and account_key=new.account_key)
        and not exists(select 1 from w30_silent where account_key=new.account_key and name=trim(new.contact))
+       and not exists(select 1 from w36_mode where device=new.device_id and account=new.account_key and name=trim(new.contact) and mode<>'recruit')
        and ({BUSY.format(dev="new.device_id")} or exists(select 1 from w35_due where device=new.device_id and until_at>current_timestamp))
        begin
        insert or ignore into w35_wait(inbox,device,account,arrival)
@@ -173,9 +175,11 @@ def deploy(path):
                where s.stage in ('city_note','mode_ask','salary_reply','material_request') and s.muted=0 and s.closed_for_manual=0
                and s.declined=0 and s.followup_sent_count=0 and f.due<=current_timestamp and f.due>datetime('now','-24 hours')
                and not exists(select 1 from inbox_items j where j.account_key=f.account and trim(j.contact)=f.name and j.id>f.inbox and j.status<>'echo')
+               and not exists(select 1 from w36_mode m where m.account=f.account and m.name=f.name and m.device=f.device and m.mode<>'recruit')
                and not exists(select 1 from w35_uncertain u where u.account=f.account and u.name=f.name)
                and not exists(select 1 from w35_due b where b.device=f.device and b.until_at>current_timestamp)
                and not exists(select 1 from chat_groups g join campaigns p on p.id=g.campaign_id where g.device_id=f.device and p.status='active' and g.status in ('pending','running'))""",
+            "create table if not exists w36_mode(device integer,account text,name text,mode text,changed text default current_timestamp,primary key(device,account,name))",
             "create table if not exists w35_preview(short_id integer primary key,full_id integer unique)",
             "create table if not exists w35_device(device integer primary key,batch integer,reason text)",
             "create table if not exists w35_due(device integer primary key,until_at text)",

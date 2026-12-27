@@ -190,3 +190,7 @@
 !/_internal/extensions/wechat_w35.py
 !/tools/verify_w35.py
 !/W35-sources.json
+!/_internal/extensions/wechat_w36.py
+!/_internal/static/hid-wechat-w36.js
+!/tools/verify_w36.py
+!/W36-sources.json
